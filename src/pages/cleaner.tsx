@@ -2,37 +2,24 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { A, AppPage, BottomNav, Icon, PageHeader, PrimaryButton, Tag } from "../components/ui";
 import {
+  MONTHS_ID,
   cleanerShare,
   formatRupiah,
   formatSchedule,
+  getJakartaDateParts,
   orderStatusLabel,
   type Order,
   type OrderStatus,
   useCleanMate,
 } from "../state/CleanMateContext";
 
-const months = [
-  "Januari",
-  "Februari",
-  "Maret",
-  "April",
-  "Mei",
-  "Juni",
-  "Juli",
-  "Agustus",
-  "September",
-  "Oktober",
-  "November",
-  "Desember",
-];
-
 function Nav({ active }: { active: string }) {
   return <BottomNav cleaner active={active} />;
 }
 
 function orderSort(a: Order, b: Order) {
-  const aMonth = months.indexOf(a.booking.schedule.month);
-  const bMonth = months.indexOf(b.booking.schedule.month);
+  const aMonth = MONTHS_ID.indexOf(a.booking.schedule.month as (typeof MONTHS_ID)[number]);
+  const bMonth = MONTHS_ID.indexOf(b.booking.schedule.month as (typeof MONTHS_ID)[number]);
   return (
     new Date(
       a.booking.schedule.year,
@@ -86,21 +73,23 @@ export function CleanerLoginPage() {
 export function CleanerDashboardPage() {
   const { currentUser, cleanerAvailability, setCleanerAvailability } = useCleanMate();
   const orders = useCleanerOrders();
-  const now = new Date();
+  const now = getJakartaDateParts();
   const today = orders.filter(
     (order) =>
-      order.booking.schedule.day === now.getDate() &&
-      months.indexOf(order.booking.schedule.month) === now.getMonth() &&
-      order.booking.schedule.year === now.getFullYear(),
+      order.booking.schedule.day === now.day &&
+      MONTHS_ID.indexOf(order.booking.schedule.month as (typeof MONTHS_ID)[number]) ===
+        now.monthIndex &&
+      order.booking.schedule.year === now.year,
   );
   const completed = orders.filter((order) => order.status === "completed");
   const completedThisWeek = completed.filter((order) => {
     const date = new Date(
       order.booking.schedule.year,
-      months.indexOf(order.booking.schedule.month),
+      MONTHS_ID.indexOf(order.booking.schedule.month as (typeof MONTHS_ID)[number]),
       order.booking.schedule.day,
     );
-    return now.getTime() - date.getTime() >= 0 && now.getTime() - date.getTime() < 7 * 86400000;
+    const todayTime = new Date(now.year, now.monthIndex, now.day).getTime();
+    return todayTime - date.getTime() >= 0 && todayTime - date.getTime() < 7 * 86400000;
   });
   const todayIncome = today
     .filter((order) => order.status === "completed")
@@ -328,14 +317,15 @@ function Calendar({
   onSelect: (day: number) => void;
   onMonth: (direction: -1 | 1) => void;
 }) {
-  const count = new Date(year, monthIndex + 1, 0).getDate();
-  const offset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  const count = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const offset = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
+  const today = getJakartaDateParts();
   return (
     <>
       <h2 className="month-title">
         <button onClick={() => onMonth(-1)}>‹</button>
         <span>
-          {months[monthIndex]} {year}
+          {MONTHS_ID[monthIndex]} {year}
         </span>
         <button onClick={() => onMonth(1)}>›</button>
       </h2>
@@ -351,7 +341,13 @@ function Calendar({
           ))}
           {Array.from({ length: count }, (_, index) => index + 1).map((day) => (
             <button
-              className={`${selectedDay === day ? "active" : ""} ${markedDays.includes(day) ? "has-job" : ""}`}
+              className={`${selectedDay === day ? "active" : ""} ${
+                markedDays.includes(day) ? "has-job" : ""
+              } ${
+                today.day === day && today.monthIndex === monthIndex && today.year === year
+                  ? "is-today"
+                  : ""
+              }`}
               onClick={() => onSelect(day)}
               key={day}
             >
@@ -367,13 +363,16 @@ function Calendar({
 export function CleanerCalendarPage() {
   const orders = useCleanerOrders();
   const [searchParams] = useSearchParams();
-  const initialMonth = months.indexOf(searchParams.get("month") ?? "Oktober");
-  const [monthIndex, setMonthIndex] = useState(initialMonth < 0 ? 9 : initialMonth);
-  const [year, setYear] = useState(Number(searchParams.get("year")) || 2026);
-  const [selectedDay, setSelectedDay] = useState(Number(searchParams.get("day")) || 16);
+  const today = getJakartaDateParts();
+  const initialMonth = MONTHS_ID.indexOf(
+    (searchParams.get("month") ?? "") as (typeof MONTHS_ID)[number],
+  );
+  const [monthIndex, setMonthIndex] = useState(initialMonth < 0 ? today.monthIndex : initialMonth);
+  const [year, setYear] = useState(Number(searchParams.get("year")) || today.year);
+  const [selectedDay, setSelectedDay] = useState(Number(searchParams.get("day")) || today.day);
   const matchingMonth = orders.filter(
     (order) =>
-      order.booking.schedule.month === months[monthIndex] &&
+      order.booking.schedule.month === MONTHS_ID[monthIndex] &&
       order.booking.schedule.year === year &&
       order.status !== "cancelled",
   );
@@ -405,7 +404,7 @@ export function CleanerCalendarPage() {
         onMonth={moveMonth}
       />
       <h2>
-        Jadwal {selectedDay} {months[monthIndex]} {year}
+        Jadwal {selectedDay} {MONTHS_ID[monthIndex]} {year}
       </h2>
       {selectedOrders.length ? (
         selectedOrders.map((order) => <OrderCard order={order} key={order.id} />)
@@ -481,13 +480,16 @@ export function CleanerIncomePage() {
   const [filter, setFilter] = useState<"completed" | "cancelled" | "all">("completed");
   const completed = orders.filter((order) => order.status === "completed");
   const visible = orders.filter((order) => filter === "all" || order.status === filter);
-  const now = new Date();
+  const jakartaNow = getJakartaDateParts();
+  const now = new Date(Date.UTC(jakartaNow.year, jakartaNow.monthIndex, jakartaNow.day));
   const datedCompleted = completed.map((order) => ({
     order,
     date: new Date(
-      order.booking.schedule.year,
-      months.indexOf(order.booking.schedule.month),
-      order.booking.schedule.day,
+      Date.UTC(
+        order.booking.schedule.year,
+        MONTHS_ID.indexOf(order.booking.schedule.month as (typeof MONTHS_ID)[number]),
+        order.booking.schedule.day,
+      ),
     ),
   }));
   const periodTotal = (predicate: (date: Date) => boolean) => {
@@ -499,15 +501,16 @@ export function CleanerIncomePage() {
   };
   const dayIncome = periodTotal(
     (date) =>
-      date.getDate() === now.getDate() &&
-      date.getMonth() === now.getMonth() &&
-      date.getFullYear() === now.getFullYear(),
+      date.getUTCDate() === now.getUTCDate() &&
+      date.getUTCMonth() === now.getUTCMonth() &&
+      date.getUTCFullYear() === now.getUTCFullYear(),
   );
   const weekIncome = periodTotal(
     (date) => now.getTime() - date.getTime() >= 0 && now.getTime() - date.getTime() < 7 * 86400000,
   );
   const monthIncome = periodTotal(
-    (date) => date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear(),
+    (date) =>
+      date.getUTCMonth() === now.getUTCMonth() && date.getUTCFullYear() === now.getUTCFullYear(),
   );
   const total = completed.map(cleanerShare).reduce((sum, value) => sum + value, 0);
   const estimated = orders

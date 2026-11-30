@@ -230,7 +230,8 @@
   flex: 1 0 auto;
   overflow-x: clip;
   overflow-y: visible;
-  padding: max(8px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom));
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 24px
+    max(28px, env(safe-area-inset-bottom));
 }
 
 .icon {
@@ -291,6 +292,11 @@
   border-color: #8e5546;
   background: #fcf7f3;
   color: var(--ink);
+}
+
+.primary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .bottom-action {
@@ -449,7 +455,7 @@
 }
 
 .login-page .page-scroll {
-  padding-top: 0;
+  padding-top: max(24px, calc(env(safe-area-inset-top) + 12px));
 }
 
 .bare-back {
@@ -566,7 +572,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 0 24px 8px;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 24px 8px;
 }
 
 .location-header,
@@ -872,7 +878,7 @@
 }
 
 .detail-page .page-scroll {
-  padding-top: 0;
+  padding-top: max(24px, calc(env(safe-area-inset-top) + 12px));
   padding-bottom: max(20px, env(safe-area-inset-bottom));
 }
 
@@ -1087,6 +1093,18 @@
   margin: 3px auto;
   background: var(--accent);
   color: white;
+}
+
+.days button.is-today:not(.active) {
+  outline: 1px solid var(--accent);
+  outline-offset: -4px;
+  color: var(--accent);
+  font-family: "Roboto:Bold", Arial, sans-serif;
+}
+
+.days button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
 }
 
 .time-grid {
@@ -1842,7 +1860,7 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  padding: 0;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 0 0;
   background-color: #f5e8dc;
   background-image: radial-gradient(#dcbfaf 0.7px, transparent 0.7px);
   background-size: 14px 14px;
@@ -2041,7 +2059,7 @@
 }
 
 .cleaner-login-page .page-scroll {
-  padding: 0 22px 20px;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 22px 20px;
 }
 .cleaner-login-brand {
   position: absolute;
@@ -2081,7 +2099,7 @@
   background: #f9eee3;
 }
 .cleaner-page .page-scroll {
-  padding: 10px 20px 90px;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 20px 90px;
 }
 .cleaner-welcome {
   display: grid;
@@ -2447,7 +2465,7 @@
 
 /* Integrated access screen */
 .new-login-page .page-scroll {
-  padding: 0 20px 32px;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 20px 32px;
 }
 
 .new-login-page .bare-back {
@@ -2756,6 +2774,11 @@
   font-size: 28px;
 }
 
+.month-title button:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
 .route-placeholder {
   display: grid;
   place-items: center;
@@ -2962,7 +2985,7 @@ details.income-row {
 }
 
 .admin-page .page-scroll {
-  padding: 8px 20px 84px;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 20px 84px;
 }
 
 .admin-heading {
@@ -3307,7 +3330,7 @@ details.income-row {
 
 .detail-page .page-scroll,
 .chat-page .page-scroll {
-  padding-top: env(safe-area-inset-top);
+  padding-top: max(24px, calc(env(safe-area-inset-top) + 12px));
 }
 
 .cleaner-filter-note {

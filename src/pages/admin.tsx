@@ -2,11 +2,13 @@ import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { A, AppPage, Icon, PageHeader, PrimaryButton, Tag } from "../components/ui";
 import {
+  MONTHS_ID,
   bookingTimesOverlap,
   cleanMateShare,
   cleanerShare,
   formatRupiah,
   formatSchedule,
+  getJakartaDateParts,
   orderStatusLabel,
   type CleanerSelection,
   type Order,
@@ -19,21 +21,6 @@ const cleaners: CleanerSelection[] = [
   { name: "Sinta", photo: "01a2c.png", petFriendly: true },
   { name: "Bagos", photo: "1b17d.png", petFriendly: false },
   { name: "Tiara", photo: "4af8a.png", petFriendly: false },
-];
-
-const months = [
-  "Januari",
-  "Februari",
-  "Maret",
-  "April",
-  "Mei",
-  "Juni",
-  "Juli",
-  "Agustus",
-  "September",
-  "Oktober",
-  "November",
-  "Desember",
 ];
 
 function AdminNav({ active }: { active: string }) {
@@ -85,12 +72,13 @@ export function AdminDashboardPage() {
   );
   const cleanerTotal = activeOrders.reduce((sum, order) => sum + cleanerShare(order), 0);
   const cleanMateTotal = activeOrders.reduce((sum, order) => sum + cleanMateShare(order), 0);
-  const today = new Date();
+  const today = getJakartaDateParts();
   const todayOrders = orders.filter(
     (order) =>
-      order.booking.schedule.day === today.getDate() &&
-      months.indexOf(order.booking.schedule.month) === today.getMonth() &&
-      order.booking.schedule.year === today.getFullYear(),
+      order.booking.schedule.day === today.day &&
+      MONTHS_ID.indexOf(order.booking.schedule.month as (typeof MONTHS_ID)[number]) ===
+        today.monthIndex &&
+      order.booking.schedule.year === today.year,
   );
   const todayActiveOrders = todayOrders.filter((order) => order.status !== "cancelled");
   const todayTransactions = todayActiveOrders.reduce(
@@ -217,7 +205,7 @@ export function AdminOrdersPage() {
 
 export function AdminOrderDetailPage() {
   const { orderId } = useParams();
-  const { assignCleaner, orders, updateOrderStatus } = useCleanMate();
+  const { assignCleaner, cleanerAvailability, orders, updateOrderStatus } = useCleanMate();
   const order = orders.find((item) => item.id === orderId);
   if (!order) return <Navigate to="/admin/pesanan" replace />;
   const share = cleanerShare(order);
@@ -281,6 +269,7 @@ export function AdminOrderDetailPage() {
                     other.booking.cleaner.name === cleaner.name &&
                     bookingTimesOverlap(other.booking, order.booking),
                 ) ||
+                cleanerAvailability[cleaner.name] === false ||
                 ((order.booking.pet.hasPet || order.booking.service.key === "pet-area") &&
                   !cleaner.petFriendly)
               }
@@ -377,20 +366,21 @@ export function AdminUsersPage() {
 
 export function AdminSchedulePage() {
   const { orders } = useCleanMate();
-  const [day, setDay] = useState(16);
+  const today = getJakartaDateParts();
+  const [day, setDay] = useState(today.day);
   const [cleaner, setCleaner] = useState("Semua");
-  const [monthIndex, setMonthIndex] = useState(9);
-  const [year, setYear] = useState(2026);
+  const [monthIndex, setMonthIndex] = useState(today.monthIndex);
+  const [year, setYear] = useState(today.year);
   const monthOrders = orders.filter(
     (order) =>
-      order.booking.schedule.month === months[monthIndex] &&
+      order.booking.schedule.month === MONTHS_ID[monthIndex] &&
       order.booking.schedule.year === year &&
       order.status !== "cancelled" &&
       (cleaner === "Semua" || order.booking.cleaner.name === cleaner),
   );
   const selected = monthOrders.filter((order) => order.booking.schedule.day === day);
-  const count = new Date(year, monthIndex + 1, 0).getDate();
-  const offset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  const count = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const offset = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
   const move = (amount: number) => {
     const next = monthIndex + amount;
     if (next < 0) {
@@ -418,7 +408,7 @@ export function AdminSchedulePage() {
       <h2 className="month-title">
         <button onClick={() => move(-1)}>‹</button>
         <span>
-          {months[monthIndex]} {year}
+          {MONTHS_ID[monthIndex]} {year}
         </span>
         <button onClick={() => move(1)}>›</button>
       </h2>
@@ -434,7 +424,13 @@ export function AdminSchedulePage() {
           ))}
           {Array.from({ length: count }, (_, index) => index + 1).map((item) => (
             <button
-              className={`${day === item ? "active" : ""} ${monthOrders.some((order) => order.booking.schedule.day === item) ? "has-job" : ""}`}
+              className={`${day === item ? "active" : ""} ${
+                monthOrders.some((order) => order.booking.schedule.day === item) ? "has-job" : ""
+              } ${
+                today.day === item && today.monthIndex === monthIndex && today.year === year
+                  ? "is-today"
+                  : ""
+              }`}
               onClick={() => setDay(item)}
               key={item}
             >
@@ -444,7 +440,7 @@ export function AdminSchedulePage() {
         </div>
       </div>
       <h2>
-        Jadwal {day} {months[monthIndex]} {year}
+        Jadwal {day} {MONTHS_ID[monthIndex]} {year}
       </h2>
       {selected.length ? (
         selected.map((order) => <AdminOrderCard order={order} key={order.id} />)

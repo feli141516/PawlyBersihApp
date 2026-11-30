@@ -11,10 +11,14 @@ import {
   Tag,
 } from "../components/ui";
 import {
+  BOOKING_TIMES,
+  MONTHS_ID,
   bookingTimesOverlap,
   customerStatus,
   formatRupiah,
   formatSchedule,
+  getJakartaDateParts,
+  isScheduleTimePast,
   type UserRole,
   useCleanMate,
 } from "../state/CleanMateContext";
@@ -519,7 +523,7 @@ const cleaners = [
 ];
 export function CleanerSelectPage() {
   const navigate = useNavigate();
-  const { draft, updateDraft } = useCleanMate();
+  const { cleanerAvailability, draft, orders, updateDraft } = useCleanMate();
   const [confirmation, setConfirmation] = useState<(typeof cleaners)[number] | null>(null);
   const [notice, setNotice] = useState("");
   const availableCleaners =
@@ -553,17 +557,34 @@ export function CleanerSelectPage() {
       )}
       {notice && <p className="form-feedback error">{notice}</p>}
       <div className="cleaner-list">
-        {availableCleaners.map((cleaner) => (
-          <div className="cleaner-row" key={cleaner.name}>
-            <img src={`${A}/${cleaner.photo}`} alt={cleaner.name} />
-            <div>
-              <h3>{cleaner.name}</h3>
-              <span>{cleaner.specialty}</span>
+        {availableCleaners.map((cleaner) => {
+          const unavailable =
+            cleanerAvailability[cleaner.name] === false ||
+            orders.some(
+              (order) =>
+                order.status !== "cancelled" &&
+                order.booking.cleaner.name === cleaner.name &&
+                bookingTimesOverlap(order.booking, { ...draft, cleaner }),
+            );
+          return (
+            <div className="cleaner-row" key={cleaner.name}>
+              <img src={`${A}/${cleaner.photo}`} alt={cleaner.name} />
+              <div>
+                <h3>{cleaner.name}</h3>
+                <span>{cleaner.specialty}</span>
+              </div>
+              {cleaner.petFriendly && <Tag>Pet-Friendly</Tag>}
+              <button
+                className="primary-button"
+                onClick={() => chooseCleaner(cleaner)}
+                disabled={unavailable}
+                type="button"
+              >
+                {unavailable ? "Tidak tersedia" : "Pilih"}
+              </button>
             </div>
-            {cleaner.petFriendly && <Tag>Pet-Friendly</Tag>}
-            <PrimaryButton onClick={() => chooseCleaner(cleaner)}>Pilih</PrimaryButton>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {confirmation && (
         <div className="confirmation-backdrop" role="presentation">
@@ -604,18 +625,69 @@ export function CleanerSelectPage() {
   );
 }
 
-export const days = Array.from({ length: 31 }, (_, i) => i + 1);
 export function SchedulePage() {
-  const { draft, orders, updateDraft } = useCleanMate();
+  const { cleanerAvailability, draft, orders, updateDraft } = useCleanMate();
+  const today = getJakartaDateParts();
+  const draftMonthIndex = MONTHS_ID.indexOf(draft.schedule.month as (typeof MONTHS_ID)[number]);
+  const [monthIndex, setMonthIndex] = useState(
+    draftMonthIndex >= 0 ? draftMonthIndex : today.monthIndex,
+  );
+  const [year, setYear] = useState(draft.schedule.year || today.year);
   const day = draft.schedule.day;
   const time = draft.schedule.time;
   const setSchedule = (changes: Partial<typeof draft.schedule>) =>
     updateDraft({ schedule: { ...draft.schedule, ...changes } });
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const offset = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
+  const currentMonth = year === today.year && monthIndex === today.monthIndex;
+  const beforeCurrentMonth =
+    year < today.year || (year === today.year && monthIndex < today.monthIndex);
+  const slotUnavailable = (selectedDay: number, selectedTime: string) => {
+    const schedule = {
+      day: selectedDay,
+      month: MONTHS_ID[monthIndex],
+      year,
+      time: selectedTime,
+    };
+    return (
+      isScheduleTimePast(schedule) ||
+      cleanerAvailability[draft.cleaner.name] === false ||
+      orders.some(
+        (order) =>
+          order.status !== "cancelled" &&
+          order.booking.cleaner.name === draft.cleaner.name &&
+          bookingTimesOverlap(order.booking, { ...draft, schedule }),
+      )
+    );
+  };
+  const selectedTimeUnavailable = !time || slotUnavailable(day, time);
+  const moveMonth = (direction: -1 | 1) => {
+    const date = new Date(Date.UTC(year, monthIndex + direction, 1));
+    const nextMonth = date.getUTCMonth();
+    const nextYear = date.getUTCFullYear();
+    if (nextYear < today.year || (nextYear === today.year && nextMonth < today.monthIndex)) {
+      return;
+    }
+    setMonthIndex(nextMonth);
+    setYear(nextYear);
+    setSchedule({
+      day: nextYear === today.year && nextMonth === today.monthIndex ? today.day : 1,
+      month: MONTHS_ID[nextMonth],
+      year: nextYear,
+      time: "",
+    });
+  };
   return (
     <AppPage className="form-page">
       <PageHeader title="Pilih Jadwal" />
-      <h2>
-        Oktober 2026 <span className="next">›</span>
+      <h2 className="month-title">
+        <button onClick={() => moveMonth(-1)} disabled={beforeCurrentMonth || currentMonth}>
+          ‹
+        </button>
+        <span>
+          {MONTHS_ID[monthIndex]} {year}
+        </span>
+        <button onClick={() => moveMonth(1)}>›</button>
       </h2>
       <div className="calendar">
         <div className="week">
@@ -624,32 +696,41 @@ export function SchedulePage() {
           ))}
         </div>
         <div className="days">
-          <i />
-          <i />
-          <i />
-          {days.map((d) => (
-            <button
-              className={day === d ? "active" : ""}
-              onClick={() => setSchedule({ day: d })}
-              key={d}
-            >
-              {d}
-            </button>
+          {Array.from({ length: offset }, (_, index) => (
+            <i key={`empty-${index}`} />
           ))}
+          {Array.from({ length: daysInMonth }, (_, index) => index + 1).map((calendarDay) => {
+            const past = currentMonth && calendarDay < today.day;
+            const selected =
+              day === calendarDay &&
+              draft.schedule.month === MONTHS_ID[monthIndex] &&
+              draft.schedule.year === year;
+            return (
+              <button
+                className={`${selected ? "active" : ""} ${
+                  currentMonth && calendarDay === today.day ? "is-today" : ""
+                }`}
+                onClick={() =>
+                  setSchedule({
+                    day: calendarDay,
+                    month: MONTHS_ID[monthIndex],
+                    year,
+                    time: "",
+                  })
+                }
+                disabled={past}
+                key={calendarDay}
+              >
+                {calendarDay}
+              </button>
+            );
+          })}
         </div>
       </div>
       <h2>Pilih Waktu</h2>
       <div className="time-grid">
-        {["09.00", "11.00", "13.00", "15.00", "17.00", "19.00"].map((t) => {
-          const unavailable = orders.some(
-            (order) =>
-              order.status !== "cancelled" &&
-              order.booking.cleaner.name === draft.cleaner.name &&
-              bookingTimesOverlap(order.booking, {
-                ...draft,
-                schedule: { ...draft.schedule, day, time: t },
-              }),
-          );
+        {BOOKING_TIMES.map((t) => {
+          const unavailable = slotUnavailable(day, t);
           return (
             <button
               className={time === t ? "active" : ""}
@@ -664,7 +745,13 @@ export function SchedulePage() {
         })}
       </div>
       <div className="bottom-action">
-        <PrimaryButton to="/alamat-layanan">Lanjut</PrimaryButton>
+        {selectedTimeUnavailable ? (
+          <button className="primary-button" type="button" disabled>
+            Pilih waktu tersedia
+          </button>
+        ) : (
+          <PrimaryButton to="/alamat-layanan">Lanjut</PrimaryButton>
+        )}
       </div>
     </AppPage>
   );
@@ -1012,10 +1099,24 @@ export function PaymentPage() {
 
 export function SuccessPage() {
   const { confirmBooking, orders, draft } = useCleanMate();
+  const [bookingResult, setBookingResult] = useState<
+    "pending" | "confirmed" | "duplicate" | "conflict"
+  >("pending");
   useEffect(() => {
-    confirmBooking();
+    setBookingResult(confirmBooking());
   }, []);
   const order = orders.find((item) => item.draftKey === JSON.stringify(draft)) ?? orders[0];
+  if (bookingResult === "conflict") {
+    return (
+      <AppPage className="success-page">
+        <h1>Jadwal tidak tersedia</h1>
+        <p>Jadwal Cleaner berubah sebelum pesanan dikonfirmasi. Silakan pilih waktu lain.</p>
+        <div className="success-actions">
+          <PrimaryButton to="/pilih-jadwal">Pilih Jadwal Lain</PrimaryButton>
+        </div>
+      </AppPage>
+    );
+  }
   return (
     <AppPage className="success-page">
       <div className="success-mark">✓</div>

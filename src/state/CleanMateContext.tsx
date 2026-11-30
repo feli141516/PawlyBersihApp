@@ -93,7 +93,7 @@ type CleanMateContextValue = StoredState & {
   updateDraft: (changes: Partial<BookingDraft>) => void;
   addAddress: (address: Omit<Address, "id">) => Address;
   removeAddress: (id: string) => void;
-  confirmBooking: () => void;
+  confirmBooking: () => "confirmed" | "duplicate" | "conflict";
   updateOrderStatus: (id: string, status: OrderStatus) => void;
   assignCleaner: (id: string, cleaner: CleanerSelection) => void;
   setCleanerAvailability: (name: string, available: boolean) => void;
@@ -104,6 +104,93 @@ const STORAGE_KEY = "cleanmate-prototype-state-v2";
 const LEGACY_STORAGE_KEY = "cleanmate-prototype-state-v1";
 export const CLEANER_SHARE_PERCENT = 20;
 export const CLEANMATE_SHARE_PERCENT = 80;
+export const MONTHS_ID = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+] as const;
+export const BOOKING_TIMES = ["09.00", "11.00", "13.00", "15.00", "17.00", "19.00"] as const;
+
+export function getJakartaDateParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? 0);
+  return {
+    year: value("year"),
+    monthIndex: value("month") - 1,
+    day: value("day"),
+    hour: value("hour"),
+    minute: value("minute"),
+  };
+}
+
+function scheduleDateValue(schedule: ScheduleSelection) {
+  return (
+    schedule.year * 10_000 +
+    (MONTHS_ID.indexOf(schedule.month as (typeof MONTHS_ID)[number]) + 1) * 100 +
+    schedule.day
+  );
+}
+
+export function isScheduleTimePast(schedule: ScheduleSelection, date = new Date()) {
+  const now = getJakartaDateParts(date);
+  const monthIndex = MONTHS_ID.indexOf(schedule.month as (typeof MONTHS_ID)[number]);
+  const daysInMonth =
+    monthIndex >= 0 ? new Date(Date.UTC(schedule.year, monthIndex + 1, 0)).getUTCDate() : 0;
+  if (
+    monthIndex < 0 ||
+    schedule.day < 1 ||
+    schedule.day > daysInMonth ||
+    !BOOKING_TIMES.includes(schedule.time as (typeof BOOKING_TIMES)[number])
+  ) {
+    return true;
+  }
+  const todayValue = now.year * 10_000 + (now.monthIndex + 1) * 100 + now.day;
+  const selectedValue = scheduleDateValue(schedule);
+  if (selectedValue !== todayValue) return selectedValue < todayValue;
+  const [hour, minute] = schedule.time.split(".").map(Number);
+  return hour * 60 + minute <= now.hour * 60 + now.minute;
+}
+
+function createDefaultSchedule(date = new Date()): ScheduleSelection {
+  const now = getJakartaDateParts(date);
+  const nextTime = BOOKING_TIMES.find((time) => {
+    const [hour, minute] = time.split(".").map(Number);
+    return hour * 60 + minute > now.hour * 60 + now.minute;
+  });
+  if (nextTime) {
+    return {
+      day: now.day,
+      month: MONTHS_ID[now.monthIndex],
+      year: now.year,
+      time: nextTime,
+    };
+  }
+  const tomorrow = new Date(Date.UTC(now.year, now.monthIndex, now.day + 1));
+  return {
+    day: tomorrow.getUTCDate(),
+    month: MONTHS_ID[tomorrow.getUTCMonth()],
+    year: tomorrow.getUTCFullYear(),
+    time: BOOKING_TIMES[0],
+  };
+}
 
 const customerProfile: AppUser = {
   role: "customer",
@@ -163,7 +250,7 @@ const initialDraft: BookingDraft = {
     propertyType: "Rumah",
   },
   cleaner: { name: "Sinta", photo: "01a2c.png", petFriendly: true },
-  schedule: { day: 16, month: "Oktober", year: 2026, time: "13.00" },
+  schedule: createDefaultSchedule(),
   selectedAddressId: initialAddresses[0].id,
   pet: { hasPet: true, type: "Kucing", count: 2 },
   paymentMethod: "GoPay",
@@ -208,21 +295,29 @@ function readStoredState(): StoredState {
           ? ("in_progress" as const)
           : (order.status as OrderStatus),
     }));
+    const mergedDraft = {
+      ...initialDraft,
+      ...value.draft,
+      cleaner: {
+        ...initialDraft.cleaner,
+        ...value.draft?.cleaner,
+        petFriendly:
+          value.draft?.cleaner?.petFriendly ??
+          ["Andi", "Sinta"].includes(value.draft?.cleaner?.name ?? "Sinta"),
+      },
+    };
+    const legacySchedule =
+      mergedDraft.schedule.day === 16 &&
+      mergedDraft.schedule.month === "Oktober" &&
+      mergedDraft.schedule.year === 2026;
+    if (legacySchedule || isScheduleTimePast(mergedDraft.schedule)) {
+      mergedDraft.schedule = createDefaultSchedule();
+    }
     return {
       ...initialState,
       ...value,
       addresses: addresses.length ? addresses : initialAddresses,
-      draft: {
-        ...initialDraft,
-        ...value.draft,
-        cleaner: {
-          ...initialDraft.cleaner,
-          ...value.draft?.cleaner,
-          petFriendly:
-            value.draft?.cleaner?.petFriendly ??
-            ["Andi", "Sinta"].includes(value.draft?.cleaner?.name ?? "Sinta"),
-        },
-      },
+      draft: mergedDraft,
       orders,
       revenueSharePercent: CLEANER_SHARE_PERCENT,
     };
@@ -335,8 +430,31 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
 
   const confirmBooking = () => {
     const draftKey = bookingKey(draft);
+    if (
+      isScheduleTimePast(draft.schedule) ||
+      cleanerAvailability[draft.cleaner.name] === false ||
+      orders.some(
+        (order) =>
+          order.status !== "cancelled" &&
+          order.booking.cleaner.name === draft.cleaner.name &&
+          bookingTimesOverlap(order.booking, draft),
+      )
+    ) {
+      return "conflict";
+    }
+    if (orders.some((order) => order.draftKey === draftKey && order.status !== "cancelled")) {
+      return "duplicate";
+    }
     setOrders((current) => {
-      if (current.some((order) => order.draftKey === draftKey && order.status !== "cancelled")) {
+      if (
+        current.some(
+          (order) =>
+            order.status !== "cancelled" &&
+            (order.draftKey === draftKey ||
+              (order.booking.cleaner.name === draft.cleaner.name &&
+                bookingTimesOverlap(order.booking, draft))),
+        )
+      ) {
         return current;
       }
       const stamp = Date.now();
@@ -356,6 +474,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
       };
       return [order, ...current];
     });
+    return "confirmed";
   };
 
   const updateOrderStatus = (id: string, status: OrderStatus) => {
