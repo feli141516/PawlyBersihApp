@@ -22,6 +22,7 @@ export type ServiceSelection = {
 export type CleanerSelection = {
   name: string;
   photo: string;
+  petFriendly: boolean;
 };
 
 export type ScheduleSelection = {
@@ -101,6 +102,8 @@ type CleanMateContextValue = StoredState & {
 
 const STORAGE_KEY = "cleanmate-prototype-state-v2";
 const LEGACY_STORAGE_KEY = "cleanmate-prototype-state-v1";
+export const CLEANER_SHARE_PERCENT = 20;
+export const CLEANMATE_SHARE_PERCENT = 80;
 
 const customerProfile: AppUser = {
   role: "customer",
@@ -159,7 +162,7 @@ const initialDraft: BookingDraft = {
     price: 50_000,
     propertyType: "Rumah",
   },
-  cleaner: { name: "Sinta", photo: "01a2c.png" },
+  cleaner: { name: "Sinta", photo: "01a2c.png", petFriendly: true },
   schedule: { day: 16, month: "Oktober", year: 2026, time: "13.00" },
   selectedAddressId: initialAddresses[0].id,
   pet: { hasPet: true, type: "Kucing", count: 2 },
@@ -172,7 +175,7 @@ const initialState: StoredState = {
   orders: [],
   currentUser: null,
   cleanerAvailability: { Sinta: true },
-  revenueSharePercent: null,
+  revenueSharePercent: CLEANER_SHARE_PERCENT,
 };
 
 const CleanMateContext = createContext<CleanMateContextValue | null>(null);
@@ -187,9 +190,18 @@ function readStoredState(): StoredState {
       .map((address) => ({ ...address, label: address.label as Address["label"] }));
     const orders = (value.orders ?? []).map((order) => ({
       ...order,
+      booking: {
+        ...order.booking,
+        cleaner: {
+          ...order.booking.cleaner,
+          petFriendly:
+            order.booking.cleaner.petFriendly ??
+            ["Andi", "Sinta"].includes(order.booking.cleaner.name),
+        },
+      },
       customer: order.customer ?? customerProfile,
       paymentStatus: order.paymentStatus ?? "prototype_paid",
-      revenueSharePercent: order.revenueSharePercent ?? null,
+      revenueSharePercent: CLEANER_SHARE_PERCENT,
       payoutStatus: order.payoutStatus ?? "not_eligible",
       status:
         (order.status as string) === "processing"
@@ -200,8 +212,19 @@ function readStoredState(): StoredState {
       ...initialState,
       ...value,
       addresses: addresses.length ? addresses : initialAddresses,
-      draft: { ...initialDraft, ...value.draft },
+      draft: {
+        ...initialDraft,
+        ...value.draft,
+        cleaner: {
+          ...initialDraft.cleaner,
+          ...value.draft?.cleaner,
+          petFriendly:
+            value.draft?.cleaner?.petFriendly ??
+            ["Andi", "Sinta"].includes(value.draft?.cleaner?.name ?? "Sinta"),
+        },
+      },
       orders,
+      revenueSharePercent: CLEANER_SHARE_PERCENT,
     };
   } catch {
     return initialState;
@@ -219,9 +242,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState(stored.orders);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(stored.currentUser);
   const [cleanerAvailability, setAvailability] = useState(stored.cleanerAvailability);
-  const [revenueSharePercent, setSharePercent] = useState<number | null>(
-    stored.revenueSharePercent,
-  );
+  const [revenueSharePercent, setSharePercent] = useState<number | null>(CLEANER_SHARE_PERCENT);
 
   useEffect(() => {
     localStorage.setItem(
@@ -232,7 +253,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
         orders,
         currentUser,
         cleanerAvailability,
-        revenueSharePercent,
+        revenueSharePercent: CLEANER_SHARE_PERCENT,
       }),
     );
   }, [addresses, draft, orders, currentUser, cleanerAvailability, revenueSharePercent]);
@@ -329,7 +350,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
         address: structuredClone(selectedAddress),
         customer: structuredClone(currentUser?.role === "customer" ? currentUser : customerProfile),
         paymentStatus: "prototype_paid",
-        revenueSharePercent,
+        revenueSharePercent: CLEANER_SHARE_PERCENT,
         payoutStatus: "not_eligible",
         draftKey,
       };
@@ -344,15 +365,8 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
           ? {
               ...order,
               status,
-              revenueSharePercent:
-                status === "completed" && order.revenueSharePercent === null
-                  ? revenueSharePercent
-                  : order.revenueSharePercent,
-              payoutStatus:
-                status === "completed" &&
-                (order.revenueSharePercent ?? revenueSharePercent) !== null
-                  ? "eligible"
-                  : order.payoutStatus,
+              revenueSharePercent: CLEANER_SHARE_PERCENT,
+              payoutStatus: status === "completed" ? "eligible" : order.payoutStatus,
             }
           : order,
       ),
@@ -374,21 +388,8 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
   };
 
   const setRevenueSharePercent = (percent: number | null) => {
-    const normalized = percent === null ? null : Math.min(100, Math.max(0, percent));
-    setSharePercent(normalized);
-    if (normalized !== null) {
-      setOrders((current) =>
-        current.map((order) =>
-          order.revenueSharePercent === null && order.status !== "cancelled"
-            ? {
-                ...order,
-                revenueSharePercent: normalized,
-                payoutStatus: order.status === "completed" ? "eligible" : order.payoutStatus,
-              }
-            : order,
-        ),
-      );
-    }
+    void percent;
+    setSharePercent(CLEANER_SHARE_PERCENT);
   };
 
   const value = useMemo(
@@ -463,8 +464,34 @@ export function customerStatus(status: OrderStatus) {
   return "processing";
 }
 
+export function bookingTimesOverlap(a: BookingDraft, b: BookingDraft) {
+  if (
+    a.schedule.day !== b.schedule.day ||
+    a.schedule.month !== b.schedule.month ||
+    a.schedule.year !== b.schedule.year
+  ) {
+    return false;
+  }
+  const toMinutes = (time: string) => {
+    const [hours, minutes] = time.split(".").map(Number);
+    return hours * 60 + minutes;
+  };
+  const durationMinutes = (duration: string) => {
+    const values = duration.match(/\d+/g)?.map(Number) ?? [2];
+    return Math.max(...values) * 60;
+  };
+  const aStart = toMinutes(a.schedule.time);
+  const bStart = toMinutes(b.schedule.time);
+  return (
+    aStart < bStart + durationMinutes(b.service.duration) &&
+    bStart < aStart + durationMinutes(a.service.duration)
+  );
+}
+
 export function cleanerShare(order: Order) {
-  return order.revenueSharePercent === null
-    ? null
-    : Math.round((order.booking.service.price * order.revenueSharePercent) / 100);
+  return Math.round((order.booking.service.price * CLEANER_SHARE_PERCENT) / 100);
+}
+
+export function cleanMateShare(order: Order) {
+  return Math.round((order.booking.service.price * CLEANMATE_SHARE_PERCENT) / 100);
 }

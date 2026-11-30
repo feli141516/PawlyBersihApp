@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { A, AppPage, Icon, PageHeader, PrimaryButton, Tag } from "../components/ui";
 import {
+  bookingTimesOverlap,
+  cleanMateShare,
   cleanerShare,
   formatRupiah,
   formatSchedule,
@@ -13,10 +15,10 @@ import {
 } from "../state/CleanMateContext";
 
 const cleaners: CleanerSelection[] = [
-  { name: "Andi", photo: "033c5.png" },
-  { name: "Sinta", photo: "01a2c.png" },
-  { name: "Bagos", photo: "1b17d.png" },
-  { name: "Tiara", photo: "4af8a.png" },
+  { name: "Andi", photo: "033c5.png", petFriendly: true },
+  { name: "Sinta", photo: "01a2c.png", petFriendly: true },
+  { name: "Bagos", photo: "1b17d.png", petFriendly: false },
+  { name: "Tiara", photo: "4af8a.png", petFriendly: false },
 ];
 
 const months = [
@@ -75,27 +77,25 @@ function AdminOrderCard({ order }: { order: Order }) {
 }
 
 export function AdminDashboardPage() {
-  const { orders, revenueSharePercent } = useCleanMate();
-  const totalTransactions = orders
-    .filter((order) => order.status !== "cancelled")
-    .reduce((sum, order) => sum + order.booking.service.price, 0);
-  const cleanerTotal = orders
-    .filter((order) => order.status === "completed")
-    .map(cleanerShare)
-    .filter((value): value is number => value !== null)
-    .reduce((sum, value) => sum + value, 0);
-  const completedConfigured = orders
-    .filter((order) => order.status === "completed")
-    .every((order) => cleanerShare(order) !== null);
-  const completedTransactionTotal = orders
-    .filter((order) => order.status === "completed")
-    .reduce((sum, order) => sum + order.booking.service.price, 0);
+  const { orders } = useCleanMate();
+  const activeOrders = orders.filter((order) => order.status !== "cancelled");
+  const totalTransactions = activeOrders.reduce(
+    (sum, order) => sum + order.booking.service.price,
+    0,
+  );
+  const cleanerTotal = activeOrders.reduce((sum, order) => sum + cleanerShare(order), 0);
+  const cleanMateTotal = activeOrders.reduce((sum, order) => sum + cleanMateShare(order), 0);
   const today = new Date();
   const todayOrders = orders.filter(
     (order) =>
       order.booking.schedule.day === today.getDate() &&
       months.indexOf(order.booking.schedule.month) === today.getMonth() &&
       order.booking.schedule.year === today.getFullYear(),
+  );
+  const todayActiveOrders = todayOrders.filter((order) => order.status !== "cancelled");
+  const todayTransactions = todayActiveOrders.reduce(
+    (sum, order) => sum + order.booking.service.price,
+    0,
   );
   return (
     <AppPage bottomNav={<AdminNav active="Dashboard" />} className="admin-page">
@@ -134,27 +134,34 @@ export function AdminDashboardPage() {
       <h2>Ringkasan Keuangan</h2>
       <div className="admin-finance">
         <div>
+          <span>Total transaksi hari ini</span>
+          <b>{formatRupiah(todayTransactions)}</b>
+        </div>
+        <div>
+          <span>Estimasi CleanMate hari ini (80%)</span>
+          <b>
+            {formatRupiah(todayActiveOrders.reduce((sum, order) => sum + cleanMateShare(order), 0))}
+          </b>
+        </div>
+        <div>
+          <span>Estimasi Cleaner hari ini (20%)</span>
+          <b>
+            {formatRupiah(todayActiveOrders.reduce((sum, order) => sum + cleanerShare(order), 0))}
+          </b>
+        </div>
+        <div>
           <span>Total transaksi Customer</span>
           <b>{formatRupiah(totalTransactions)}</b>
         </div>
         <div>
-          <span>Bagian seluruh Cleaner</span>
-          <b>{completedConfigured ? formatRupiah(cleanerTotal) : "Belum ditentukan"}</b>
+          <span>Estimasi bagian seluruh Cleaner (20%)</span>
+          <b>{formatRupiah(cleanerTotal)}</b>
         </div>
         <div>
-          <span>Bagian CleanMate</span>
-          <b>
-            {completedConfigured
-              ? formatRupiah(completedTransactionTotal - cleanerTotal)
-              : "Belum ditentukan"}
-          </b>
+          <span>Estimasi pendapatan CleanMate (80%)</span>
+          <b>{formatRupiah(cleanMateTotal)}</b>
         </div>
       </div>
-      {revenueSharePercent === null && (
-        <Link className="admin-alert" to="/admin/pendapatan">
-          Persentase pembagian pendapatan belum diatur.
-        </Link>
-      )}
       <div className="section-heading">
         <h2>Pesanan Terbaru</h2>
         <Link to="/admin/pesanan">Lihat Semua</Link>
@@ -219,6 +226,24 @@ export function AdminOrderDetailPage() {
       <PageHeader title="Detail Pesanan Admin" />
       <AdminOrderCard order={order} />
       <section>
+        <h2>Informasi Pesanan</h2>
+        <p>
+          Nomor pesanan <b>{order.id}</b>
+        </p>
+        <p>
+          Hunian <b>{order.booking.service.propertyType}</b>
+        </p>
+        <p>
+          Cleaner <b>{order.booking.cleaner.name}</b>
+        </p>
+        <p>
+          Jadwal <b>{formatSchedule(order.booking.schedule)}</b>
+        </p>
+        <p>
+          Status <b>{orderStatusLabel(order.status)}</b>
+        </p>
+      </section>
+      <section>
         <h2>Customer</h2>
         <p>{order.customer.name}</p>
         <small>{order.customer.email}</small>
@@ -227,6 +252,14 @@ export function AdminOrderDetailPage() {
         <h2>Alamat Layanan</h2>
         <p>{order.address.fullAddress}</p>
         {order.address.detail && <small>{order.address.detail}</small>}
+      </section>
+      <section>
+        <h2>Informasi Hewan Peliharaan</h2>
+        <p>
+          {order.booking.pet.hasPet
+            ? `${order.booking.pet.count} ${order.booking.pet.type}`
+            : "Tidak ada"}
+        </p>
       </section>
       <section>
         <h2>Penugasan Cleaner</h2>
@@ -240,16 +273,17 @@ export function AdminOrderDetailPage() {
           {cleaners.map((cleaner) => (
             <option
               value={cleaner.name}
-              disabled={orders.some(
-                (other) =>
-                  other.id !== order.id &&
-                  other.status !== "cancelled" &&
-                  other.booking.cleaner.name === cleaner.name &&
-                  other.booking.schedule.day === order.booking.schedule.day &&
-                  other.booking.schedule.month === order.booking.schedule.month &&
-                  other.booking.schedule.year === order.booking.schedule.year &&
-                  other.booking.schedule.time === order.booking.schedule.time,
-              )}
+              disabled={
+                orders.some(
+                  (other) =>
+                    other.id !== order.id &&
+                    other.status !== "cancelled" &&
+                    other.booking.cleaner.name === cleaner.name &&
+                    bookingTimesOverlap(other.booking, order.booking),
+                ) ||
+                ((order.booking.pet.hasPet || order.booking.service.key === "pet-area") &&
+                  !cleaner.petFriendly)
+              }
               key={cleaner.name}
             >
               {cleaner.name}
@@ -280,15 +314,10 @@ export function AdminOrderDetailPage() {
           <b>{order.paymentStatus === "prototype_paid" ? "Simulasi pembayaran" : "Menunggu"}</b>
         </p>
         <p>
-          Bagian Cleaner <b>{share === null ? "Belum ditentukan" : formatRupiah(share)}</b>
+          Bagian Cleaner (20%) <b>{formatRupiah(share)}</b>
         </p>
         <p>
-          Bagian CleanMate{" "}
-          <b>
-            {share === null
-              ? "Belum ditentukan"
-              : formatRupiah(order.booking.service.price - share)}
-          </b>
+          Bagian CleanMate (80%) <b>{formatRupiah(cleanMateShare(order))}</b>
         </p>
       </section>
     </AppPage>
@@ -427,51 +456,38 @@ export function AdminSchedulePage() {
 }
 
 export function AdminIncomePage() {
-  const { orders, revenueSharePercent, setRevenueSharePercent } = useCleanMate();
-  const [input, setInput] = useState(revenueSharePercent?.toString() ?? "");
+  const { orders } = useCleanMate();
+  const activeOrders = orders.filter((order) => order.status !== "cancelled");
   const completed = orders.filter((order) => order.status === "completed");
   const totalTransactions = completed.reduce((sum, order) => sum + order.booking.service.price, 0);
-  const cleanerTotal = completed
-    .map(cleanerShare)
-    .filter((value): value is number => value !== null)
-    .reduce((sum, value) => sum + value, 0);
-  const configured = completed.every((order) => cleanerShare(order) !== null);
+  const cleanerTotal = completed.reduce((sum, order) => sum + cleanerShare(order), 0);
+  const estimatedTransactions = activeOrders.reduce(
+    (sum, order) => sum + order.booking.service.price,
+    0,
+  );
   return (
     <AppPage bottomNav={<AdminNav active="Pendapatan" />} className="admin-page">
       <PageHeader title="Pendapatan CleanMate" />
       <section className="revenue-setting">
-        <h2>Pengaturan Pembagian</h2>
-        <p>
-          Masukkan persentase bagian Cleaner. Nilai disimpan pada transaksi dan tidak mengubah
-          riwayat sebelumnya.
-        </p>
-        <div>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="Belum ditentukan"
-          />
-          <span>% untuk Cleaner</span>
-        </div>
-        <PrimaryButton onClick={() => setRevenueSharePercent(input === "" ? null : Number(input))}>
-          Simpan Pengaturan
-        </PrimaryButton>
+        <h2>Pembagian Pendapatan Tetap</h2>
+        <p>Setiap transaksi dibagi otomatis: CleanMate 80% dan Cleaner 20%.</p>
       </section>
       <div className="admin-finance large">
+        <div>
+          <span>Estimasi seluruh transaksi aktif</span>
+          <b>{formatRupiah(estimatedTransactions)}</b>
+        </div>
         <div>
           <span>Total transaksi selesai</span>
           <b>{formatRupiah(totalTransactions)}</b>
         </div>
         <div>
-          <span>Total bagian Cleaner</span>
-          <b>{configured ? formatRupiah(cleanerTotal) : "Belum ditentukan"}</b>
+          <span>Pendapatan Cleaner diperoleh (20%)</span>
+          <b>{formatRupiah(cleanerTotal)}</b>
         </div>
         <div>
-          <span>Total bagian CleanMate</span>
-          <b>{configured ? formatRupiah(totalTransactions - cleanerTotal) : "Belum ditentukan"}</b>
+          <span>Pendapatan CleanMate diperoleh (80%)</span>
+          <b>{formatRupiah(totalTransactions - cleanerTotal)}</b>
         </div>
       </div>
       <h2>Riwayat Transaksi</h2>

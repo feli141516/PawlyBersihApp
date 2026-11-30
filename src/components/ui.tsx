@@ -15,19 +15,6 @@ export function Icon({
   return <img className={`icon ${className}`} src={`${A}/${name}`} alt={alt} />;
 }
 
-export function StatusBar() {
-  return (
-    <div className="status-bar" aria-label="Status perangkat">
-      <span>9:41</span>
-      <div>
-        <Icon name="a0842.svg" alt="Sinyal seluler" />
-        <Icon name="f07aa.svg" alt="Wi-Fi" />
-        <Icon name="12cc2.svg" alt="Baterai" />
-      </div>
-    </div>
-  );
-}
-
 export function AppPage({
   children,
   className = "",
@@ -39,7 +26,6 @@ export function AppPage({
 }) {
   return (
     <main className={`app-page ${className}`}>
-      <StatusBar />
       <div className="page-scroll">{children}</div>
       {bottomNav}
     </main>

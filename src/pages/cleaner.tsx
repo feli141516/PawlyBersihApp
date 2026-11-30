@@ -105,11 +105,7 @@ export function CleanerDashboardPage() {
   const todayIncome = today
     .filter((order) => order.status === "completed")
     .map(cleanerShare)
-    .filter((value): value is number => value !== null)
     .reduce((sum, value) => sum + value, 0);
-  const incomeConfigured = today
-    .filter((order) => order.status === "completed")
-    .every((order) => cleanerShare(order) !== null);
   const nextOrder = orders
     .filter((order) => !["completed", "cancelled"].includes(order.status))
     .sort(orderSort)[0];
@@ -144,7 +140,7 @@ export function CleanerDashboardPage() {
           <span>Selesai Minggu Ini</span>
         </div>
         <div>
-          <b>{incomeConfigured ? formatRupiah(todayIncome) : "Belum diatur"}</b>
+          <b>{formatRupiah(todayIncome)}</b>
           <span>Pendapatan Bersih Hari Ini</span>
         </div>
       </div>
@@ -154,6 +150,9 @@ export function CleanerDashboardPage() {
       {nextOrder ? (
         <>
           <OrderCard order={nextOrder} />
+          <p className="income-estimate">
+            Estimasi bagian Cleaner (20%): {formatRupiah(cleanerShare(nextOrder))}
+          </p>
           <PrimaryButton to={`/cleaner/pesanan/${nextOrder.id}`}>Lihat Detail</PrimaryButton>
         </>
       ) : (
@@ -257,6 +256,16 @@ export function CleanerOrderPage() {
         </div>
         <Tag blue={order.status === "upcoming"}>{orderStatusLabel(order.status)}</Tag>
       </div>
+      <Info title="Informasi Pesanan">
+        Nomor pesanan: <b>{order.id}</b>
+        <br />
+        Hunian: {booking.service.propertyType}
+        <br />
+        Status pembayaran:{" "}
+        {order.paymentStatus === "prototype_paid"
+          ? "Pembayaran demonstrasi berhasil"
+          : "Menunggu pembayaran"}
+      </Info>
       <h2>Informasi Pelanggan</h2>
       <div className="customer-row">
         <img src={`${A}/${customer.photo ?? "87e2c.png"}`} alt={customer.name} />
@@ -485,12 +494,8 @@ export function CleanerIncomePage() {
     const periodOrders = datedCompleted
       .filter(({ date }) => predicate(date))
       .map(({ order }) => order);
-    const configured = periodOrders.every((order) => cleanerShare(order) !== null);
-    const total = periodOrders
-      .map(cleanerShare)
-      .filter((value): value is number => value !== null)
-      .reduce((sum, value) => sum + value, 0);
-    return { configured, total };
+    const total = periodOrders.map(cleanerShare).reduce((sum, value) => sum + value, 0);
+    return { total };
   };
   const dayIncome = periodTotal(
     (date) =>
@@ -504,16 +509,15 @@ export function CleanerIncomePage() {
   const monthIncome = periodTotal(
     (date) => date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear(),
   );
-  const configured = completed.every((order) => cleanerShare(order) !== null);
-  const total = completed
+  const total = completed.map(cleanerShare).reduce((sum, value) => sum + value, 0);
+  const estimated = orders
+    .filter((order) => !["completed", "cancelled"].includes(order.status))
     .map(cleanerShare)
-    .filter((value): value is number => value !== null)
     .reduce((sum, value) => sum + value, 0);
   const weekly = [0, 1, 2, 3].map((week) =>
     completed
       .filter((order) => Math.floor((order.booking.schedule.day - 1) / 7) === week)
       .map(cleanerShare)
-      .filter((value): value is number => value !== null)
       .reduce((sum, value) => sum + value, 0),
   );
   const max = Math.max(...weekly, 1);
@@ -528,18 +532,17 @@ export function CleanerIncomePage() {
         ].map(([label, value]) => (
           <div key={label as string}>
             <span>Pendapatan Bersih {label as string}</span>
-            <b>
-              {(value as typeof dayIncome).configured
-                ? formatRupiah((value as typeof dayIncome).total)
-                : "Belum diatur"}
-            </b>
+            <b>{formatRupiah((value as typeof dayIncome).total)}</b>
           </div>
         ))}
       </div>
+      <p className="income-estimate">
+        Estimasi dari pesanan aktif: <b>{formatRupiah(estimated)}</b>
+      </p>
       <section className="income-card">
         <b>Pendapatan Bulan Ini</b>
-        <h1>{configured ? formatRupiah(total) : "Persentase belum diatur"}</h1>
-        {configured && completed.length ? (
+        <h1>{formatRupiah(total)}</h1>
+        {completed.length ? (
           <div className="bars">
             {weekly.map((value, index) => (
               <span key={index} style={{ height: `${Math.max(8, (value / max) * 100)}%` }}>
@@ -548,9 +551,7 @@ export function CleanerIncomePage() {
             ))}
           </div>
         ) : (
-          <EmptyState>
-            Grafik tersedia setelah Admin mengatur pembagian dan pekerjaan selesai.
-          </EmptyState>
+          <EmptyState>Grafik tersedia setelah pekerjaan selesai.</EmptyState>
         )}
       </section>
       <p>Riwayat Pesanan</p>
@@ -580,7 +581,7 @@ export function CleanerIncomePage() {
                   <b>{order.booking.service.name}</b>
                   <span>{formatSchedule(order.booking.schedule)}</span>
                 </div>
-                <strong>{share === null ? "Belum diatur" : formatRupiah(share)}</strong>
+                <strong>{formatRupiah(share)}</strong>
                 <Tag>{orderStatusLabel(order.status)}</Tag>
               </summary>
               <div className="transaction-breakdown">
@@ -588,15 +589,10 @@ export function CleanerIncomePage() {
                   Total pembayaran Customer <b>{formatRupiah(order.booking.service.price)}</b>
                 </span>
                 <span>
-                  Bagian Cleaner <b>{share === null ? "Belum ditentukan" : formatRupiah(share)}</b>
+                  Bagian Cleaner (20%) <b>{formatRupiah(share)}</b>
                 </span>
                 <span>
-                  Bagian CleanMate{" "}
-                  <b>
-                    {share === null
-                      ? "Belum ditentukan"
-                      : formatRupiah(order.booking.service.price - share)}
-                  </b>
+                  Bagian CleanMate <b>{formatRupiah(order.booking.service.price - share)}</b>
                 </span>
                 <small>
                   Status pencairan:{" "}

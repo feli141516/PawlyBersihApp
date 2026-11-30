@@ -8,10 +8,10 @@ import {
   Icon,
   PageHeader,
   PrimaryButton,
-  StatusBar,
   Tag,
 } from "../components/ui";
 import {
+  bookingTimesOverlap,
   customerStatus,
   formatRupiah,
   formatSchedule,
@@ -35,7 +35,6 @@ export function SplashScreen() {
   }, [navigate]);
   return (
     <main className="splash-screen" onClick={() => navigate("/onboarding")}>
-      <StatusBar />
       <Crop className="curtain-background" imageClass="curtain-image" />
       <Crop className="living-room" imageClass="living-room-image" />
       <div className="cleanmate-brand">
@@ -293,10 +292,10 @@ export function HomePage() {
   );
 }
 
-type Service = { key: string; name: string; image: string; duration: string; pet?: boolean };
+type Service = { key: string; name: string; image: string; duration: string };
 const services: Service[] = [
   { key: "room", name: "Room Cleaning", image: "8a793.png", duration: "2–3 jam" },
-  { key: "deep", name: "Deep Cleaning", image: "ae6d8.png", duration: "3–4 jam", pet: true },
+  { key: "deep", name: "Deep Cleaning", image: "ae6d8.png", duration: "3–4 jam" },
   { key: "bathroom", name: "Bathroom Cleaning", image: "b7d5e.png", duration: "1–2 jam" },
   { key: "kitchen", name: "Kitchen Cleaning", image: "33d21.png", duration: "1–2 jam" },
   {
@@ -304,7 +303,6 @@ const services: Service[] = [
     name: "Pet Area Cleaning",
     image: "b48a4.png",
     duration: "2–4 jam",
-    pet: true,
   },
 ];
 const prices: Record<string, string[]> = {
@@ -348,7 +346,6 @@ export function ServicesPage() {
               <b>{prices[type]?.[index]}</b>
               <span>{service.duration}</span>
             </div>
-            {service.pet && <Tag>Pet-Friendly</Tag>}
           </Link>
         ))}
       </div>
@@ -468,7 +465,6 @@ export function ServiceDetailPage() {
       </div>
       <div className="title-tag">
         <h1>{d.name}</h1>
-        <Tag>Pet-Friendly</Tag>
       </div>
       <p className="muted">{d.duration}</p>
       <h2 className="price">{formatRupiah(price)}</h2>
@@ -496,41 +492,114 @@ export function ServiceDetailPage() {
 }
 
 const cleaners = [
-  ["Andi", "033c5.png", "Spesialis: & Apartemen"],
-  ["Sinta", "01a2c.png", "Spesialis: & Apartemen"],
-  ["Bagos", "1b17d.png", "Spesialis: Deep Cleaning"],
-  ["Tiara", "4af8a.png", "Spesialis: & Apartemen"],
+  {
+    name: "Andi",
+    photo: "033c5.png",
+    specialty: "Spesialis: Rumah & Apartemen",
+    petFriendly: true,
+  },
+  {
+    name: "Sinta",
+    photo: "01a2c.png",
+    specialty: "Spesialis: Rumah & Apartemen",
+    petFriendly: true,
+  },
+  {
+    name: "Bagos",
+    photo: "1b17d.png",
+    specialty: "Spesialis: Deep Cleaning",
+    petFriendly: false,
+  },
+  {
+    name: "Tiara",
+    photo: "4af8a.png",
+    specialty: "Spesialis: Rumah & Apartemen",
+    petFriendly: false,
+  },
 ];
 export function CleanerSelectPage() {
   const navigate = useNavigate();
-  const { updateDraft } = useCleanMate();
+  const { draft, updateDraft } = useCleanMate();
+  const [confirmation, setConfirmation] = useState<(typeof cleaners)[number] | null>(null);
+  const [notice, setNotice] = useState("");
+  const availableCleaners =
+    draft.service.key === "pet-area" ? cleaners.filter((cleaner) => cleaner.petFriendly) : cleaners;
+  const chooseCleaner = (cleaner: (typeof cleaners)[number]) => {
+    if (!cleaner.petFriendly) {
+      setConfirmation(cleaner);
+      setNotice("");
+      return;
+    }
+    updateDraft({
+      cleaner: {
+        name: cleaner.name,
+        photo: cleaner.photo,
+        petFriendly: cleaner.petFriendly,
+      },
+    });
+    navigate("/pilih-jadwal");
+  };
   return (
     <AppPage className="form-page">
       <PageHeader title="Pilih Cleaner" />
       <p className="lead">
-        Pilih cleaner yang tersedia sesuai jadwal. Semua cleaner kami ramah terhadap hewan
-        peliharaan.
+        Pilih cleaner yang tersedia sesuai jadwal dan kebutuhan Anda. Cleaner dengan label
+        Pet-Friendly dapat melayani hunian dengan hewan peliharaan.
       </p>
+      {draft.service.key === "pet-area" && (
+        <p className="cleaner-filter-note">
+          Pet Area Cleaning hanya dapat dikerjakan oleh cleaner Pet-Friendly.
+        </p>
+      )}
+      {notice && <p className="form-feedback error">{notice}</p>}
       <div className="cleaner-list">
-        {cleaners.map(([name, photo, specialty], index) => (
-          <div className="cleaner-row" key={name}>
-            <img src={`${A}/${photo}`} alt={name} />
+        {availableCleaners.map((cleaner) => (
+          <div className="cleaner-row" key={cleaner.name}>
+            <img src={`${A}/${cleaner.photo}`} alt={cleaner.name} />
             <div>
-              <h3>{name}</h3>
-              <span>{specialty}</span>
+              <h3>{cleaner.name}</h3>
+              <span>{cleaner.specialty}</span>
             </div>
-            {index < 2 && <Tag>Pet-Friendly</Tag>}
-            <PrimaryButton
-              onClick={() => {
-                updateDraft({ cleaner: { name, photo } });
-                navigate("/pilih-jadwal");
-              }}
-            >
-              Pilih
-            </PrimaryButton>
+            {cleaner.petFriendly && <Tag>Pet-Friendly</Tag>}
+            <PrimaryButton onClick={() => chooseCleaner(cleaner)}>Pilih</PrimaryButton>
           </div>
         ))}
       </div>
+      {confirmation && (
+        <div className="confirmation-backdrop" role="presentation">
+          <section className="cleaner-confirmation" role="dialog" aria-modal="true">
+            <h2>Konfirmasi hunian tanpa hewan</h2>
+            <p>
+              {confirmation.name} hanya menerima hunian tanpa hewan peliharaan. Apakah hunian Anda
+              tidak memiliki hewan peliharaan?
+            </p>
+            <PrimaryButton
+              onClick={() => {
+                updateDraft({
+                  cleaner: {
+                    name: confirmation.name,
+                    photo: confirmation.photo,
+                    petFriendly: false,
+                  },
+                  pet: { hasPet: false, type: "", count: 0 },
+                });
+                navigate("/pilih-jadwal");
+              }}
+            >
+              Ya, tanpa hewan
+            </PrimaryButton>
+            <PrimaryButton
+              secondary
+              onClick={() => {
+                setConfirmation(null);
+                setNotice("Pilih cleaner dengan label Pet-Friendly untuk hunian dengan hewan.");
+              }}
+            >
+              Saya memiliki hewan
+            </PrimaryButton>
+          </section>
+        </div>
+      )}
     </AppPage>
   );
 }
@@ -576,10 +645,10 @@ export function SchedulePage() {
             (order) =>
               order.status !== "cancelled" &&
               order.booking.cleaner.name === draft.cleaner.name &&
-              order.booking.schedule.day === day &&
-              order.booking.schedule.month === draft.schedule.month &&
-              order.booking.schedule.year === draft.schedule.year &&
-              order.booking.schedule.time === t,
+              bookingTimesOverlap(order.booking, {
+                ...draft,
+                schedule: { ...draft.schedule, day, time: t },
+              }),
           );
           return (
             <button
@@ -626,7 +695,9 @@ export function AddressPage() {
         ＋ Tambah Alamat Baru
       </Link>
       <div className="bottom-action">
-        <PrimaryButton to="/hewan-peliharaan">Lanjut</PrimaryButton>
+        <PrimaryButton to={draft.cleaner.petFriendly ? "/hewan-peliharaan" : "/ringkasan"}>
+          Lanjut
+        </PrimaryButton>
       </div>
     </AppPage>
   );
@@ -699,20 +770,51 @@ export function AddAddressPage() {
 }
 
 export function PetPage() {
+  const navigate = useNavigate();
   const { draft, updateDraft } = useCleanMate();
   const { hasPet, type: kind, count } = draft.pet;
+  const [customType, setCustomType] = useState(
+    !["", "Kucing", "Anjing", "Lainnya"].includes(kind) ? kind : "",
+  );
+  const [error, setError] = useState("");
+  const selectedKind = ["Kucing", "Anjing"].includes(kind) ? kind : "Lainnya";
   const setPet = (changes: Partial<typeof draft.pet>) =>
     updateDraft({ pet: { ...draft.pet, ...changes } });
+  const continueBooking = () => {
+    if (!hasPet) {
+      navigate("/ringkasan");
+      return;
+    }
+    if (!kind || kind === "Lainnya" || count < 1) {
+      setError("Lengkapi jenis dan jumlah hewan terlebih dahulu.");
+      return;
+    }
+    navigate("/ringkasan");
+  };
   return (
     <AppPage className="form-page pet-page">
       <PageHeader title="Apakah ada Hewan peliharaan?" />
       <div className="choice-two">
-        <button className={!hasPet ? "active" : ""} onClick={() => setPet({ hasPet: false })}>
+        <button
+          className={!hasPet ? "active" : ""}
+          onClick={() => {
+            setPet({ hasPet: false, type: "", count: 0 });
+            setCustomType("");
+            setError("");
+          }}
+        >
           ○ &nbsp; Tidak ada
         </button>
         <button
           className={hasPet ? "active" : ""}
-          onClick={() => setPet({ hasPet: true, count: Math.max(1, count) })}
+          onClick={() => {
+            setPet({
+              hasPet: true,
+              type: kind || "Kucing",
+              count: Math.max(1, count),
+            });
+            setError("");
+          }}
         >
           ● &nbsp; Ada
         </button>
@@ -727,8 +829,12 @@ export function PetPage() {
               ["Lainnya", "6e39c.svg"],
             ].map(([label, icon]) => (
               <button
-                className={kind === label ? "active" : ""}
-                onClick={() => setPet({ type: label })}
+                className={selectedKind === label ? "active" : ""}
+                onClick={() => {
+                  setPet({ type: label });
+                  if (label !== "Lainnya") setCustomType("");
+                  setError("");
+                }}
                 key={label}
               >
                 <Icon name={icon} />
@@ -736,6 +842,43 @@ export function PetPage() {
               </button>
             ))}
           </div>
+          {selectedKind === "Lainnya" &&
+            (kind === "Lainnya" || !kind ? (
+              <div className="custom-pet">
+                <Field
+                  label="Jenis hewan lainnya"
+                  placeholder="Masukkan jenis hewan peliharaan"
+                  value={customType}
+                  onChange={setCustomType}
+                />
+                <PrimaryButton
+                  onClick={() => {
+                    if (!customType.trim()) {
+                      setError("Masukkan jenis hewan peliharaan sebelum menyimpan.");
+                      return;
+                    }
+                    setPet({ type: customType.trim(), count: Math.max(1, count) });
+                    setError("");
+                  }}
+                >
+                  Simpan
+                </PrimaryButton>
+              </div>
+            ) : (
+              <div className="saved-pet-type">
+                <span>
+                  Jenis hewan: <b>{kind}</b>
+                </span>
+                <button
+                  onClick={() => {
+                    setCustomType(kind);
+                    setPet({ type: "Lainnya" });
+                  }}
+                >
+                  Ubah
+                </button>
+              </div>
+            ))}
           <h2>Jumlah Hewan</h2>
           <div className="counter">
             <button onClick={() => setPet({ count: Math.max(1, count - 1) })}>−</button>
@@ -748,8 +891,9 @@ export function PetPage() {
         <Icon name="18121.svg" />
         <span>Informasi ini membantu cleaner mempersiapkan peralatan yang sesuai.</span>
       </div>
+      {error && <p className="form-feedback error">{error}</p>}
       <div className="bottom-action">
-        <PrimaryButton to="/ringkasan">Lanjut</PrimaryButton>
+        <PrimaryButton onClick={continueBooking}>Lanjut</PrimaryButton>
       </div>
     </AppPage>
   );
@@ -764,7 +908,7 @@ export function OrderSummaryPage() {
       "3bcf7.svg",
       "Hewan Peliharaan",
       draft.pet.hasPet ? `${draft.pet.count} ${draft.pet.type}` : "Tidak ada",
-      "/hewan-peliharaan",
+      draft.cleaner.petFriendly ? "/hewan-peliharaan" : "/pilih-cleaner",
     ],
   ];
   return (
@@ -897,21 +1041,22 @@ export function SuccessPage() {
 export function OrdersPage() {
   type CustomerOrderTab = "upcoming" | "processing" | "completed" | "cancelled";
   const [active, setActive] = useState<CustomerOrderTab>("upcoming");
-  const { orders } = useCleanMate();
+  const { currentUser, orders } = useCleanMate();
+  const customerOrders = orders.filter((order) => order.customer.email === currentUser?.email);
   const tabs: { status: CustomerOrderTab; label: string }[] = [
     { status: "upcoming", label: "Akan Datang" },
     { status: "processing", label: "Sedang Diproses" },
     { status: "completed", label: "Selesai" },
     { status: "cancelled", label: "Dibatalkan" },
   ];
-  const visibleOrders = orders.filter((order) => customerStatus(order.status) === active);
+  const visibleOrders = customerOrders.filter((order) => customerStatus(order.status) === active);
   const statusLabel = tabs.find((tab) => tab.status === active)?.label ?? "";
   return (
     <AppPage bottomNav={<BottomNav active="Pesanan" />} className="orders-page">
       <PageHeader title="Pesanan Saya" />
       <div className="order-tabs" role="tablist" aria-label="Status pesanan">
         {tabs.map((tab) => {
-          const count = orders.filter(
+          const count = customerOrders.filter(
             (order) => customerStatus(order.status) === tab.status,
           ).length;
           return (
@@ -958,8 +1103,9 @@ export function OrdersPage() {
 
 export function TrackingPage() {
   const { orderId } = useParams();
-  const { latestOrder, orders } = useCleanMate();
-  const trackedOrder = orders.find((order) => order.id === orderId) ?? latestOrder;
+  const { currentUser, orders } = useCleanMate();
+  const customerOrders = orders.filter((order) => order.customer.email === currentUser?.email);
+  const trackedOrder = customerOrders.find((order) => order.id === orderId) ?? customerOrders[0];
   const progressIndex = trackedOrder
     ? {
         upcoming: 1,
@@ -984,9 +1130,26 @@ export function TrackingPage() {
       <PageHeader title="Status Pesanan" />
       {trackedOrder && (
         <div className="tracking-order">
-          <b>{trackedOrder.booking.service.name}</b>
+          <b>
+            {trackedOrder.booking.service.name} · {trackedOrder.booking.service.propertyType}
+          </b>
+          <span>Nomor pesanan: {trackedOrder.id}</span>
+          <span>Cleaner: {trackedOrder.booking.cleaner.name}</span>
           <span>{formatSchedule(trackedOrder.booking.schedule)}</span>
           <small>{trackedOrder.address.fullAddress}</small>
+          <span>
+            Hewan:{" "}
+            {trackedOrder.booking.pet.hasPet
+              ? `${trackedOrder.booking.pet.count} ${trackedOrder.booking.pet.type}`
+              : "Tidak ada"}
+          </span>
+          <span>Total: {formatRupiah(trackedOrder.booking.service.price)}</span>
+          <span>
+            Pembayaran:{" "}
+            {trackedOrder.paymentStatus === "prototype_paid"
+              ? "Pembayaran demonstrasi berhasil"
+              : "Menunggu pembayaran"}
+          </span>
         </div>
       )}
       <div className="map-preview">
