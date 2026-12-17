@@ -37,6 +37,7 @@ export const router = createBrowserRouter([
       { path: "/pembayaran", Component: Pages.PaymentPage },
       { path: "/pesanan-berhasil", Component: Pages.SuccessPage },
       { path: "/pesanan", Component: Pages.OrdersPage },
+      { path: "/pesanan/:orderId/penilaian", Component: Pages.RatingPage },
       { path: "/tracking/:orderId?", Component: Pages.TrackingPage },
       { path: "/profil", Component: Pages.ProfilePage },
       { path: "/profil/informasi-akun", Component: Pages.AccountInfoPage },

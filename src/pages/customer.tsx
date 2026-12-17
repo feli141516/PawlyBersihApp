@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   A,
   AppPage,
@@ -10,6 +10,8 @@ import {
   PrimaryButton,
   Tag,
 } from "../components/ui";
+import { RatingSummary, ReviewList } from "../components/ratings";
+import { trackEvent, trackEventOnce } from "../lib/analytics";
 import {
   BOOKING_TIMES,
   MONTHS_ID,
@@ -23,14 +25,6 @@ import {
   useCleanMate,
 } from "../state/CleanMateContext";
 
-function Crop({ className, imageClass }: { className: string; imageClass: string }) {
-  return (
-    <div className={className} aria-hidden="true">
-      <img className={imageClass} src={`${A}/9147d.png`} alt="" />
-    </div>
-  );
-}
-
 export function SplashScreen() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -39,12 +33,15 @@ export function SplashScreen() {
   }, [navigate]);
   return (
     <main className="splash-screen" onClick={() => navigate("/onboarding")}>
-      <Crop className="curtain-background" imageClass="curtain-image" />
-      <Crop className="living-room" imageClass="living-room-image" />
+      <img
+        className="splash-photo"
+        src={`${A}/pawly-room.webp`}
+        alt="Anjing dan kucing duduk bersama di sofa ruang tamu yang bersih"
+      />
       <div className="cleanmate-brand">
-        <img className="cleanmate-symbol" src={`${A}/6add8.svg`} alt="" />
-        <h1>CleanMate</h1>
-        <p>Rumah Bersih, Semua Bahagia</p>
+        <img className="cleanmate-symbol" src={`${A}/pawlybersih-logo.png`} alt="PawLyBersih" />
+        <p>Pet-Friendly Cleaning Service</p>
+        <strong>Bersih Tanpa Ribet, Tetap Ramah untuk Hewan</strong>
       </div>
       <div className="loading-track">
         <span className="loading-progress" />
@@ -61,7 +58,10 @@ export function OnboardingPage() {
         <p>Layanan cleaning yang praktis dan nyaman untuk Anda dan hewan peliharaan.</p>
       </section>
       <div className="onboarding-photo">
-        <img src={`${A}/9147d.png`} alt="Ruang keluarga yang bersih" />
+        <img
+          src={`${A}/pawly-room.webp`}
+          alt="Ruang keluarga bersih dengan anjing dan kucing di sofa"
+        />
       </div>
       <div className="dots">
         <b />
@@ -99,12 +99,11 @@ export function LoginPage() {
         ‹
       </button>
       <section className="login-brand">
-        <Icon name="228ca.svg" />
-        <h1>CleanMate</h1>
-        <p>Kerja Rapi, Pelanggan Happy</p>
+        <img className="pawly-login-logo" src={`${A}/pawlybersih-logo.png`} alt="PawLyBersih" />
+        <p>Pet-Friendly Cleaning Service</p>
       </section>
       <section className="login-heading">
-        <h2>Masuk ke CleanMate</h2>
+        <h2>Masuk ke PawLyBersih</h2>
         <p>Selamat datang! Silakan masuk untuk melanjutkan.</p>
       </section>
       <b className="access-label">Masuk sebagai</b>
@@ -250,23 +249,25 @@ export function HomePage() {
         <span>Cari layanan atau lokasi...</span>
       </div>
       <section className="hero-card">
-        <div>
+        <img className="hero-scene" src={`${A}/pawly-home-scene.webp`} alt="" />
+        <div className="hero-copy">
+          <div className="hero-brand-lockup">
+            <img src={`${A}/pawly-symbol.png`} alt="" />
+            <span>
+              <b>PawLyBersih</b>
+              <small>Pet-Friendly Cleaning Service</small>
+            </span>
+          </div>
           <h1>
-            Rumah Bersih,
+            Pet Friendly
             <br />
-            Aktivitas Lebih Fokus
+            Cleaning Service
           </h1>
-          <p>
-            Jasa cleaning profesional
-            <br />
-            yang pet-friendly.
-          </p>
-          <Link to="/layanan/rumah">Book Now</Link>
+          <p>Jasa kebersihan profesional untuk rumah yang bersih, sehat, dan ramah hewan.</p>
+          <Link to="/layanan/rumah">
+            Book Now <span aria-hidden="true">→</span>
+          </Link>
         </div>
-        <div className="hero-photo" aria-hidden="true">
-          <img src={`${A}/9147d.png`} alt="" />
-        </div>
-        <div className="hero-blend" />
       </section>
       <div className="dots small">
         <b />
@@ -276,7 +277,11 @@ export function HomePage() {
       <h2>Kategori Layanan</h2>
       <div className="category-grid">
         {categories.map(([label, icon, to]) => (
-          <Link to={to} key={label}>
+          <Link
+            to={to}
+            onClick={() => trackEvent("select_category", { property_type: label.toLowerCase() })}
+            key={label}
+          >
             <Icon name={icon} />
             <span>{label}</span>
           </Link>
@@ -289,7 +294,7 @@ export function HomePage() {
           <span>untuk booking pertama</span>
         </div>
         <div className="promo-photo" aria-hidden="true">
-          <img src={`${A}/9147d.png`} alt="" />
+          <img src={`${A}/pawly-promo.webp`} alt="" />
         </div>
       </section>
     </AppPage>
@@ -332,7 +337,12 @@ export function ServicesPage() {
       </div>
       <div className="segment">
         {["kos", "rumah", "apartemen"].map((item) => (
-          <Link className={type === item ? "active" : ""} to={`/layanan/${item}`} key={item}>
+          <Link
+            className={type === item ? "active" : ""}
+            to={`/layanan/${item}`}
+            onClick={() => trackEvent("select_category", { property_type: item })}
+            key={item}
+          >
             {item[0].toUpperCase() + item.slice(1)}
           </Link>
         ))}
@@ -447,7 +457,21 @@ export function ServiceDetailPage() {
     availableServices.findIndex((item) => item.key === service),
   );
   const price = priceValues[propertyType]?.[serviceIndex] ?? Number(d.price.replace(/\D/g, ""));
+  useEffect(() => {
+    trackEventOnce(`view_service:${service}:${propertyType}`, "view_service", {
+      service_id: service,
+      property_type: propertyType,
+      value: price,
+      currency: "IDR",
+    });
+  }, [price, propertyType, service]);
   const chooseService = () => {
+    trackEvent("select_service", {
+      service_id: service,
+      property_type: propertyType,
+      value: price,
+      currency: "IDR",
+    });
     updateDraft({
       service: {
         key: service,
@@ -523,8 +547,9 @@ const cleaners = [
 ];
 export function CleanerSelectPage() {
   const navigate = useNavigate();
-  const { cleanerAvailability, draft, orders, updateDraft } = useCleanMate();
+  const { cleanerAvailability, draft, orders, reviews, updateDraft } = useCleanMate();
   const [confirmation, setConfirmation] = useState<(typeof cleaners)[number] | null>(null);
+  const [expandedCleaner, setExpandedCleaner] = useState("");
   const [notice, setNotice] = useState("");
   const availableCleaners =
     draft.service.key === "pet-area" ? cleaners.filter((cleaner) => cleaner.petFriendly) : cleaners;
@@ -534,6 +559,10 @@ export function CleanerSelectPage() {
       setNotice("");
       return;
     }
+    trackEvent("select_cleaner", {
+      service_id: draft.service.key,
+      cleaner_type: "pet_friendly",
+    });
     updateDraft({
       cleaner: {
         name: cleaner.name,
@@ -558,6 +587,7 @@ export function CleanerSelectPage() {
       {notice && <p className="form-feedback error">{notice}</p>}
       <div className="cleaner-list">
         {availableCleaners.map((cleaner) => {
+          const cleanerReviews = reviews.filter((review) => review.cleanerName === cleaner.name);
           const unavailable =
             cleanerAvailability[cleaner.name] === false ||
             orders.some(
@@ -572,6 +602,18 @@ export function CleanerSelectPage() {
               <div>
                 <h3>{cleaner.name}</h3>
                 <span>{cleaner.specialty}</span>
+                <RatingSummary reviews={cleanerReviews} />
+                {!!cleanerReviews.length && (
+                  <button
+                    className="review-toggle"
+                    type="button"
+                    onClick={() =>
+                      setExpandedCleaner(expandedCleaner === cleaner.name ? "" : cleaner.name)
+                    }
+                  >
+                    {expandedCleaner === cleaner.name ? "Tutup Ulasan" : "Lihat Ulasan"}
+                  </button>
+                )}
               </div>
               {cleaner.petFriendly && <Tag>Pet-Friendly</Tag>}
               <button
@@ -582,6 +624,11 @@ export function CleanerSelectPage() {
               >
                 {unavailable ? "Tidak tersedia" : "Pilih"}
               </button>
+              {expandedCleaner === cleaner.name && (
+                <div className="cleaner-review-details">
+                  <ReviewList reviews={cleanerReviews} />
+                </div>
+              )}
             </div>
           );
         })}
@@ -596,6 +643,10 @@ export function CleanerSelectPage() {
             </p>
             <PrimaryButton
               onClick={() => {
+                trackEvent("select_cleaner", {
+                  service_id: draft.service.key,
+                  cleaner_type: "non_pet_friendly",
+                });
                 updateDraft({
                   cleaner: {
                     name: confirmation.name,
@@ -670,6 +721,10 @@ export function SchedulePage() {
     }
     setMonthIndex(nextMonth);
     setYear(nextYear);
+    trackEvent("view_schedule_month", {
+      month: nextMonth + 1,
+      year: nextYear,
+    });
     setSchedule({
       day: nextYear === today.year && nextMonth === today.monthIndex ? today.day : 1,
       month: MONTHS_ID[nextMonth],
@@ -710,14 +765,19 @@ export function SchedulePage() {
                 className={`${selected ? "active" : ""} ${
                   currentMonth && calendarDay === today.day ? "is-today" : ""
                 }`}
-                onClick={() =>
+                onClick={() => {
+                  trackEvent("select_schedule_date", {
+                    month: monthIndex + 1,
+                    year,
+                    is_today: currentMonth && calendarDay === today.day,
+                  });
                   setSchedule({
                     day: calendarDay,
                     month: MONTHS_ID[monthIndex],
                     year,
                     time: "",
-                  })
-                }
+                  });
+                }}
                 disabled={past}
                 key={calendarDay}
               >
@@ -734,7 +794,13 @@ export function SchedulePage() {
           return (
             <button
               className={time === t ? "active" : ""}
-              onClick={() => setSchedule({ time: t })}
+              onClick={() => {
+                trackEvent("select_schedule_time", {
+                  service_id: draft.service.key,
+                  time_slot: t,
+                });
+                setSchedule({ time: t });
+              }}
               disabled={unavailable}
               key={t}
             >
@@ -988,6 +1054,14 @@ export function PetPage() {
 
 export function OrderSummaryPage() {
   const { draft, selectedAddress } = useCleanMate();
+  useEffect(() => {
+    trackEventOnce(`begin_checkout:${JSON.stringify(draft)}`, "begin_checkout", {
+      service_id: draft.service.key,
+      property_type: draft.service.propertyType.toLowerCase(),
+      value: draft.service.price,
+      currency: "IDR",
+    });
+  }, [draft]);
   const info = [
     ["6d021.svg", "Tanggal & Waktu", formatSchedule(draft.schedule), "/pilih-jadwal"],
     ["fe518.svg", "Alamat", selectedAddress.fullAddress, "/alamat-layanan"],
@@ -1049,7 +1123,12 @@ export function OrderSummaryPage() {
 export function PaymentPage() {
   const { draft, updateDraft } = useCleanMate();
   const method = draft.paymentMethod;
-  const setMethod = (paymentMethod: string) => updateDraft({ paymentMethod });
+  const setMethod = (paymentMethod: string) => {
+    trackEvent("select_payment_method", {
+      payment_type: paymentMethod.toLowerCase().replace(/\s+/g, "_"),
+    });
+    updateDraft({ paymentMethod });
+  };
   return (
     <AppPage className="form-page payment-page">
       <PageHeader title="Metode Pembayaran" />
@@ -1091,7 +1170,19 @@ export function PaymentPage() {
         </span>
       </button>
       <div className="bottom-action">
-        <PrimaryButton to="/pesanan-berhasil">Bayar</PrimaryButton>
+        <PrimaryButton
+          to="/pesanan-berhasil"
+          onClick={() =>
+            trackEvent("booking_submit", {
+              service_id: draft.service.key,
+              property_type: draft.service.propertyType.toLowerCase(),
+              value: draft.service.price,
+              currency: "IDR",
+            })
+          }
+        >
+          Bayar
+        </PrimaryButton>
       </div>
     </AppPage>
   );
@@ -1103,7 +1194,18 @@ export function SuccessPage() {
     "pending" | "confirmed" | "duplicate" | "conflict"
   >("pending");
   useEffect(() => {
-    setBookingResult(confirmBooking());
+    const result = confirmBooking();
+    setBookingResult(result);
+    if (result === "confirmed") {
+      trackEventOnce(`booking_confirmed:${JSON.stringify(draft)}`, "booking_confirmed", {
+        service_id: draft.service.key,
+        property_type: draft.service.propertyType.toLowerCase(),
+        value: draft.service.price,
+        currency: "IDR",
+      });
+    } else if (result === "conflict") {
+      trackEvent("booking_conflict", { service_id: draft.service.key });
+    }
   }, []);
   const order = orders.find((item) => item.draftKey === JSON.stringify(draft)) ?? orders[0];
   if (bookingResult === "conflict") {
@@ -1142,7 +1244,7 @@ export function SuccessPage() {
 export function OrdersPage() {
   type CustomerOrderTab = "upcoming" | "processing" | "completed" | "cancelled";
   const [active, setActive] = useState<CustomerOrderTab>("upcoming");
-  const { currentUser, orders } = useCleanMate();
+  const { currentUser, orders, reviews } = useCleanMate();
   const customerOrders = orders.filter((order) => order.customer.email === currentUser?.email);
   const tabs: { status: CustomerOrderTab; label: string }[] = [
     { status: "upcoming", label: "Akan Datang" },
@@ -1176,20 +1278,36 @@ export function OrdersPage() {
       </div>
       {visibleOrders.length ? (
         <div className="order-list">
-          {visibleOrders.map((order) => (
-            <Link to={`/tracking/${order.id}`} className="order-card" key={order.id}>
-              <img src={`${A}/${order.booking.service.image}`} alt={order.booking.service.name} />
-              <div>
-                <h3>{order.booking.service.name}</h3>
-                <span>{formatSchedule(order.booking.schedule, false)}</span>
-                <span>
-                  {order.address.label} · {order.address.fullAddress}
-                </span>
-                <b>{formatRupiah(order.booking.service.price)}</b>
+          {visibleOrders.map((order) => {
+            const review = reviews.find((item) => item.orderId === order.id);
+            return (
+              <div className="customer-order-entry" key={order.id}>
+                <Link to={`/tracking/${order.id}`} className="order-card">
+                  <img
+                    src={`${A}/${order.booking.service.image}`}
+                    alt={order.booking.service.name}
+                  />
+                  <div>
+                    <h3>{order.booking.service.name}</h3>
+                    <span>{formatSchedule(order.booking.schedule, false)}</span>
+                    <span>
+                      {order.address.label} · {order.address.fullAddress}
+                    </span>
+                    <b>{formatRupiah(order.booking.service.price)}</b>
+                  </div>
+                  <Tag blue={order.status === "upcoming"}>{statusLabel}</Tag>
+                </Link>
+                {order.status === "completed" &&
+                  (review ? (
+                    <span className="rating-complete">✓ Sudah Dinilai</span>
+                  ) : (
+                    <Link className="rating-action" to={`/pesanan/${order.id}/penilaian`}>
+                      Beri Rating
+                    </Link>
+                  ))}
               </div>
-              <Tag blue={order.status === "upcoming"}>{statusLabel}</Tag>
-            </Link>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="empty-orders">
@@ -1202,9 +1320,98 @@ export function OrdersPage() {
   );
 }
 
+export function RatingPage() {
+  const { orderId = "" } = useParams();
+  const { currentUser, orders, reviews, submitReview } = useCleanMate();
+  const order = orders.find(
+    (item) => item.id === orderId && item.customer.email === currentUser?.email,
+  );
+  const existingReview = reviews.find((review) => review.orderId === orderId);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  if (!order || order.status !== "completed") return <Navigate to="/pesanan" replace />;
+
+  const sendReview = () => {
+    if (!rating || submitted || existingReview) return;
+    const result = submitReview(order.id, rating, comment);
+    if (result === "submitted") {
+      setSubmitted(true);
+      trackEvent("submit_cleaner_rating", {
+        rating,
+        service_id: order.booking.service.key,
+      });
+    }
+  };
+
+  if (submitted || existingReview) {
+    return (
+      <AppPage className="form-page rating-page">
+        <PageHeader title="Berikan Penilaian" />
+        <div className="rating-thanks">
+          <span aria-hidden="true">★</span>
+          <h2>Terima kasih atas penilaian Anda!</h2>
+          <p>Penilaian untuk {order.booking.cleaner.name} telah tersimpan.</p>
+          <PrimaryButton to={`/tracking/${order.id}`}>Kembali ke Detail Pesanan</PrimaryButton>
+          <PrimaryButton secondary to="/pesanan">
+            Riwayat Pesanan
+          </PrimaryButton>
+        </div>
+      </AppPage>
+    );
+  }
+
+  return (
+    <AppPage className="form-page rating-page">
+      <PageHeader title="Berikan Penilaian" />
+      <div className="rating-order">
+        <img src={`${A}/${order.booking.cleaner.photo}`} alt={order.booking.cleaner.name} />
+        <div>
+          <b>{order.booking.cleaner.name}</b>
+          <span>{order.booking.service.name}</span>
+          <small>{formatSchedule(order.booking.schedule, false)}</small>
+        </div>
+      </div>
+      <h2>Bagaimana pengalaman Anda dengan cleaner ini?</h2>
+      <div className="rating-stars" role="radiogroup" aria-label="Rating Cleaner">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            className={value <= rating ? "active" : ""}
+            type="button"
+            role="radio"
+            aria-checked={value === rating}
+            aria-label={`${value} bintang`}
+            onClick={() => setRating(value)}
+            key={value}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      <label className="rating-comment">
+        <span>
+          Ulasan <small>(opsional)</small>
+        </span>
+        <textarea
+          value={comment}
+          maxLength={500}
+          onChange={(event) => setComment(event.target.value)}
+          placeholder="Ceritakan pengalaman Anda menggunakan layanan ini..."
+        />
+      </label>
+      <div className="bottom-action">
+        <button className="primary-button" type="button" disabled={!rating} onClick={sendReview}>
+          Kirim Penilaian
+        </button>
+      </div>
+    </AppPage>
+  );
+}
+
 export function TrackingPage() {
   const { orderId } = useParams();
-  const { currentUser, orders } = useCleanMate();
+  const { currentUser, orders, reviews } = useCleanMate();
   const customerOrders = orders.filter((order) => order.customer.email === currentUser?.email);
   const trackedOrder = customerOrders.find((order) => order.id === orderId) ?? customerOrders[0];
   const progressIndex = trackedOrder
@@ -1272,6 +1479,14 @@ export function TrackingPage() {
           </div>
         ))}
       </div>
+      {trackedOrder?.status === "completed" &&
+        (reviews.some((review) => review.orderId === trackedOrder.id) ? (
+          <span className="rating-complete tracking-rating">✓ Sudah Dinilai</span>
+        ) : (
+          <Link className="primary-button" to={`/pesanan/${trackedOrder.id}/penilaian`}>
+            Beri Rating
+          </Link>
+        ))}
     </AppPage>
   );
 }

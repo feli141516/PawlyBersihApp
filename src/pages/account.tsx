@@ -60,7 +60,7 @@ export function HelpCenterPage() {
       <div className="help-content">
         <Icon name="df8a7.svg" />
         <h1>
-          Hubungi CleanMate
+          Hubungi PawLyBersih
           <br />
           melalui WhatsApp
         </h1>
@@ -106,9 +106,9 @@ export function CleanMateCenterPage() {
         <Link to="/profil/help-center" aria-label="Kembali ke Help Center">
           ‹
         </Link>
-        <img src={`${A}/6add8.svg`} alt="" />
+        <img src={`${A}/pawlybersih-logo.png`} alt="PawLyBersih" />
         <span>
-          <b>CleanMate Center</b>
+          <b>PawLyBersih Center</b>
           <small>Online</small>
         </span>
         <div className="chat-actions">
@@ -127,7 +127,7 @@ export function CleanMateCenterPage() {
           <br />
           Terima kasih telah menghubungi
           <br />
-          CleanMate Center.
+          PawLyBersih Center.
           <br />
           <br />
           Tim kami siap membantu Anda mengenai:

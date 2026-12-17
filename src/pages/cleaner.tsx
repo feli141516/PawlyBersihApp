@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { RatingSummary, ReviewList } from "../components/ratings";
 import { A, AppPage, BottomNav, Icon, PageHeader, PrimaryButton, Tag } from "../components/ui";
 import {
   MONTHS_ID,
@@ -71,8 +72,9 @@ export function CleanerLoginPage() {
 }
 
 export function CleanerDashboardPage() {
-  const { currentUser, cleanerAvailability, setCleanerAvailability } = useCleanMate();
+  const { currentUser, cleanerAvailability, reviews, setCleanerAvailability } = useCleanMate();
   const orders = useCleanerOrders();
+  const myReviews = reviews.filter((review) => review.cleanerName === currentUser?.name);
   const now = getJakartaDateParts();
   const today = orders.filter(
     (order) =>
@@ -133,6 +135,13 @@ export function CleanerDashboardPage() {
           <span>Pendapatan Bersih Hari Ini</span>
         </div>
       </div>
+      <section className="cleaner-rating-panel">
+        <h2>Rating Saya</h2>
+        <RatingSummary reviews={myReviews} />
+        <p>Berdasarkan {myReviews.length} penilaian</p>
+        <h3>Ulasan Customer</h3>
+        <ReviewList reviews={myReviews} showCustomer />
+      </section>
       <h2>
         Pesanan Berikutnya <Link to="/cleaner/pesanan">Lihat Semua</Link>
       </h2>
@@ -595,7 +604,7 @@ export function CleanerIncomePage() {
                   Bagian Cleaner (20%) <b>{formatRupiah(share)}</b>
                 </span>
                 <span>
-                  Bagian CleanMate <b>{formatRupiah(order.booking.service.price - share)}</b>
+                  Bagian PawLyBersih <b>{formatRupiah(order.booking.service.price - share)}</b>
                 </span>
                 <small>
                   Status pencairan:{" "}

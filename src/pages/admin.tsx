@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { RatingSummary, ReviewList } from "../components/ratings";
 import { A, AppPage, Icon, PageHeader, PrimaryButton, Tag } from "../components/ui";
 import {
   MONTHS_ID,
@@ -89,7 +90,7 @@ export function AdminDashboardPage() {
     <AppPage bottomNav={<AdminNav active="Dashboard" />} className="admin-page">
       <header className="admin-heading">
         <div>
-          <small>Operasional CleanMate</small>
+          <small>Operasional PawLyBersih</small>
           <h1>Dashboard Admin</h1>
         </div>
         <Link to="/admin/profil" aria-label="Profil Admin">
@@ -126,7 +127,7 @@ export function AdminDashboardPage() {
           <b>{formatRupiah(todayTransactions)}</b>
         </div>
         <div>
-          <span>Estimasi CleanMate hari ini (80%)</span>
+          <span>Estimasi PawLyBersih hari ini (80%)</span>
           <b>
             {formatRupiah(todayActiveOrders.reduce((sum, order) => sum + cleanMateShare(order), 0))}
           </b>
@@ -146,7 +147,7 @@ export function AdminDashboardPage() {
           <b>{formatRupiah(cleanerTotal)}</b>
         </div>
         <div>
-          <span>Estimasi pendapatan CleanMate (80%)</span>
+          <span>Estimasi pendapatan PawLyBersih (80%)</span>
           <b>{formatRupiah(cleanMateTotal)}</b>
         </div>
       </div>
@@ -306,7 +307,7 @@ export function AdminOrderDetailPage() {
           Bagian Cleaner (20%) <b>{formatRupiah(share)}</b>
         </p>
         <p>
-          Bagian CleanMate (80%) <b>{formatRupiah(cleanMateShare(order))}</b>
+          Bagian PawLyBersih (80%) <b>{formatRupiah(cleanMateShare(order))}</b>
         </p>
       </section>
     </AppPage>
@@ -314,24 +315,20 @@ export function AdminOrderDetailPage() {
 }
 
 export function AdminUsersPage() {
-  const { orders } = useCleanMate();
+  const { orders, reviews } = useCleanMate();
   const customerMap = new Map(orders.map((order) => [order.customer.email, order.customer]));
-  const usedCleaners = cleaners.filter(
-    (cleaner) =>
-      cleaner.name === "Sinta" ||
-      orders.some((order) => order.booking.cleaner.name === cleaner.name),
-  );
   return (
     <AppPage className="admin-page">
       <PageHeader title="Cleaner & Customer" />
       <h2>Cleaner</h2>
       <div className="admin-user-list">
-        {usedCleaners.map((cleaner) => {
+        {cleaners.map((cleaner) => {
           const cleanerOrders = orders.filter(
             (order) => order.booking.cleaner.name === cleaner.name,
           );
+          const cleanerReviews = reviews.filter((review) => review.cleanerName === cleaner.name);
           return (
-            <article key={cleaner.name}>
+            <article className="admin-cleaner-rating" key={cleaner.name}>
               <img src={`${A}/${cleaner.photo}`} alt={cleaner.name} />
               <div>
                 <b>{cleaner.name}</b>
@@ -339,6 +336,10 @@ export function AdminUsersPage() {
                 <small>
                   {cleanerOrders.filter((order) => order.status === "completed").length} selesai
                 </small>
+                <RatingSummary reviews={cleanerReviews} />
+              </div>
+              <div className="admin-cleaner-reviews">
+                <ReviewList reviews={cleanerReviews} showOrder showCustomer />
               </div>
             </article>
           );
@@ -463,10 +464,10 @@ export function AdminIncomePage() {
   );
   return (
     <AppPage bottomNav={<AdminNav active="Pendapatan" />} className="admin-page">
-      <PageHeader title="Pendapatan CleanMate" />
+      <PageHeader title="Pendapatan PawLyBersih" />
       <section className="revenue-setting">
         <h2>Pembagian Pendapatan Tetap</h2>
-        <p>Setiap transaksi dibagi otomatis: CleanMate 80% dan Cleaner 20%.</p>
+        <p>Setiap transaksi dibagi otomatis: PawLyBersih 80% dan Cleaner 20%.</p>
       </section>
       <div className="admin-finance large">
         <div>
@@ -482,7 +483,7 @@ export function AdminIncomePage() {
           <b>{formatRupiah(cleanerTotal)}</b>
         </div>
         <div>
-          <span>Pendapatan CleanMate diperoleh (80%)</span>
+          <span>Pendapatan PawLyBersih diperoleh (80%)</span>
           <b>{formatRupiah(totalTransactions - cleanerTotal)}</b>
         </div>
       </div>

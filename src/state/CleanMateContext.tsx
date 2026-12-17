@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { getReviewSubmissionStatus } from "./reviews";
 
 export type UserRole = "customer" | "cleaner" | "admin";
 
@@ -75,10 +76,22 @@ export type Order = {
   draftKey: string;
 };
 
+export type CleanerReview = {
+  orderId: string;
+  customerEmail: string;
+  customerName: string;
+  cleanerName: string;
+  serviceName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+};
+
 type StoredState = {
   addresses: Address[];
   draft: BookingDraft;
   orders: Order[];
+  reviews: CleanerReview[];
   currentUser: AppUser | null;
   cleanerAvailability: Record<string, boolean>;
   revenueSharePercent: number | null;
@@ -94,6 +107,11 @@ type CleanMateContextValue = StoredState & {
   addAddress: (address: Omit<Address, "id">) => Address;
   removeAddress: (id: string) => void;
   confirmBooking: () => "confirmed" | "duplicate" | "conflict";
+  submitReview: (
+    orderId: string,
+    rating: number,
+    comment: string,
+  ) => "submitted" | "duplicate" | "ineligible";
   updateOrderStatus: (id: string, status: OrderStatus) => void;
   assignCleaner: (id: string, cleaner: CleanerSelection) => void;
   setCleanerAvailability: (name: string, available: boolean) => void;
@@ -210,8 +228,8 @@ const cleanerProfile: AppUser = {
 
 const adminProfile: AppUser = {
   role: "admin",
-  name: "Admin CleanMate",
-  email: "admin@cleanmate.local",
+  name: "Admin PawLyBersih",
+  email: "admin@pawlybersih.local",
 };
 
 const initialAddresses: Address[] = [
@@ -260,6 +278,7 @@ const initialState: StoredState = {
   addresses: initialAddresses,
   draft: initialDraft,
   orders: [],
+  reviews: [],
   currentUser: null,
   cleanerAvailability: { Sinta: true },
   revenueSharePercent: CLEANER_SHARE_PERCENT,
@@ -272,6 +291,16 @@ function readStoredState(): StoredState {
     const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return initialState;
     const value = JSON.parse(raw) as Partial<StoredState>;
+    if (value.currentUser?.name === "Admin CleanMate") {
+      value.currentUser = {
+        ...value.currentUser,
+        name: "Admin PawLyBersih",
+        email:
+          value.currentUser.email === "admin@cleanmate.local"
+            ? "admin@pawlybersih.local"
+            : value.currentUser.email,
+      };
+    }
     const addresses = (value.addresses ?? initialAddresses)
       .filter((address) => address.label !== ("Lainnya" as Address["label"]))
       .map((address) => ({ ...address, label: address.label as Address["label"] }));
@@ -295,6 +324,19 @@ function readStoredState(): StoredState {
           ? ("in_progress" as const)
           : (order.status as OrderStatus),
     }));
+    const seenReviewOrders = new Set<string>();
+    const reviews = (value.reviews ?? []).filter((review) => {
+      if (
+        seenReviewOrders.has(review.orderId) ||
+        !Number.isInteger(review.rating) ||
+        review.rating < 1 ||
+        review.rating > 5
+      ) {
+        return false;
+      }
+      seenReviewOrders.add(review.orderId);
+      return true;
+    });
     const mergedDraft = {
       ...initialDraft,
       ...value.draft,
@@ -319,6 +361,7 @@ function readStoredState(): StoredState {
       addresses: addresses.length ? addresses : initialAddresses,
       draft: mergedDraft,
       orders,
+      reviews,
       revenueSharePercent: CLEANER_SHARE_PERCENT,
     };
   } catch {
@@ -335,6 +378,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
   const [addresses, setAddresses] = useState(stored.addresses);
   const [draft, setDraft] = useState(stored.draft);
   const [orders, setOrders] = useState(stored.orders);
+  const [reviews, setReviews] = useState(stored.reviews);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(stored.currentUser);
   const [cleanerAvailability, setAvailability] = useState(stored.cleanerAvailability);
   const [revenueSharePercent, setSharePercent] = useState<number | null>(CLEANER_SHARE_PERCENT);
@@ -346,12 +390,13 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
         addresses,
         draft,
         orders,
+        reviews,
         currentUser,
         cleanerAvailability,
         revenueSharePercent: CLEANER_SHARE_PERCENT,
       }),
     );
-  }, [addresses, draft, orders, currentUser, cleanerAvailability, revenueSharePercent]);
+  }, [addresses, draft, orders, reviews, currentUser, cleanerAvailability, revenueSharePercent]);
 
   const selectedAddress =
     addresses.find((address) => address.id === draft.selectedAddressId) ?? addresses[0];
@@ -398,6 +443,13 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
           ...availability,
           [changes.name!]: availability[current.name] ?? true,
         }));
+        setReviews((currentReviews) =>
+          currentReviews.map((review) =>
+            review.cleanerName === current.name
+              ? { ...review, cleanerName: changes.name! }
+              : review,
+          ),
+        );
       }
       return { ...current, ...changes, role: current.role };
     });
@@ -477,6 +529,26 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
     return "confirmed";
   };
 
+  const submitReview = (orderId: string, rating: number, comment: string) => {
+    const order = orders.find((item) => item.id === orderId);
+    const status = getReviewSubmissionStatus(currentUser, order, reviews, rating);
+    if (status !== "submitted" || !order || !currentUser) return status;
+    const review: CleanerReview = {
+      orderId,
+      customerEmail: currentUser.email,
+      customerName: currentUser.name,
+      cleanerName: order.booking.cleaner.name,
+      serviceName: order.booking.service.name,
+      rating,
+      comment: comment.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    setReviews((current) =>
+      current.some((item) => item.orderId === orderId) ? current : [review, ...current],
+    );
+    return "submitted";
+  };
+
   const updateOrderStatus = (id: string, status: OrderStatus) => {
     setOrders((current) =>
       current.map((order) =>
@@ -516,6 +588,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
       addresses,
       draft,
       orders,
+      reviews,
       currentUser,
       cleanerAvailability,
       revenueSharePercent,
@@ -528,6 +601,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
       addAddress,
       removeAddress,
       confirmBooking,
+      submitReview,
       updateOrderStatus,
       assignCleaner,
       setCleanerAvailability,
@@ -537,6 +611,7 @@ export function CleanMateProvider({ children }: { children: ReactNode }) {
       addresses,
       draft,
       orders,
+      reviews,
       currentUser,
       cleanerAvailability,
       revenueSharePercent,

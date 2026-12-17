@@ -3,6 +3,9 @@
   "robots": {
     "index": false
   },
+  "analytics": {
+    "googleAnalyticsId": "G-3VSGW1MQ3P"
+  },
   "accessibility": {
     "addBypassLinks": false,
     "ignoreReducedMotion": false

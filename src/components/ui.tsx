@@ -63,7 +63,7 @@ export function PrimaryButton({
 }) {
   const className = secondary ? "primary-button secondary" : "primary-button";
   return to ? (
-    <Link className={className} to={to}>
+    <Link className={className} to={to} onClick={onClick}>
       {children}
     </Link>
   ) : (
